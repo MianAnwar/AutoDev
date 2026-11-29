@@ -1,0 +1,108 @@
+# The prod environment of tenant ssi-core: one Temporal namespace, one Key Vault and one set of workload identities.
+# Another tenant (for example ssi-secondary) gets its own overlay and cluster (spec 3.4 D9: one Claude organization per
+# legal entity). Release: set newTag on every image and buildId in environment.yaml to the same CI build ID.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+  - environment.yaml
+  - public-endpoints.yaml
+
+components:
+  - ../../components/environment
+
+images:
+  - name: autodev/ingress
+    newName: crautodevprod.azurecr.io/autodev/ingress
+    newTag: "1.0.0"
+  - name: autodev/dispatcher
+    newName: crautodevprod.azurecr.io/autodev/dispatcher
+    newTag: "1.0.0"
+  - name: autodev/approval-signer
+    newName: crautodevprod.azurecr.io/autodev/approval-signer
+    newTag: "1.0.0"
+  - name: autodev/portal
+    newName: crautodevprod.azurecr.io/autodev/portal
+    newTag: "1.0.0"
+  - name: autodev/governor
+    newName: crautodevprod.azurecr.io/autodev/governor
+    newTag: "1.0.0"
+  - name: autodev/llm-gateway
+    newName: crautodevprod.azurecr.io/autodev/llm-gateway
+    newTag: "1.0.0"
+  - name: autodev/replay-runner
+    newName: crautodevprod.azurecr.io/autodev/replay-runner
+    newTag: "1.0.0"
+  - name: autodev/orchestrator
+    newName: crautodevprod.azurecr.io/autodev/orchestrator
+    newTag: "1.0.0"
+  - name: autodev/phases
+    newName: crautodevprod.azurecr.io/autodev/phases
+    newTag: "1.0.0"
+  - name: autodev/workers
+    newName: crautodevprod.azurecr.io/autodev/workers
+    newTag: "1.0.0"
+  - name: autodev/github-proxy
+    newName: crautodevprod.azurecr.io/autodev/github-proxy
+    newTag: "1.0.0"
+  - name: autodev/codec-server
+    newName: crautodevprod.azurecr.io/autodev/codec-server
+    newTag: "1.0.0"
+  - name: autodev/config-bundle
+    newName: crautodevprod.azurecr.io/autodev/config-bundle
+    newTag: "1.0.0"
+
+configMapGenerator:
+  - name: autodev-common
+    namespace: autodev
+    behavior: merge
+    envs: [config/common.env]
+  - name: autodev-ingress-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/ingress.env]
+  - name: autodev-dispatcher-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/dispatcher.env]
+  - name: autodev-approval-signer-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/approval-signer.env]
+  - name: autodev-portal-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/portal.env]
+  - name: autodev-governor-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/governor.env]
+  - name: autodev-llm-gateway-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/llm-gateway.env]
+  - name: autodev-replay-runner-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/replay-runner.env]
+  - name: autodev-integrations-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/integrations.env]
+  - name: autodev-github-writer-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/github-writer.env]
+  - name: autodev-finops-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/finops.env]
+  - name: sandbox-controller-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/sandbox-controller.env]
+  - name: verify-runner-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/verify-runner.env]

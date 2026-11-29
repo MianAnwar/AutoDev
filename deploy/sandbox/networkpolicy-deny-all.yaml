@@ -1,0 +1,15 @@
+# Deny-all for every sandbox pod (spec Sections 3.2 Z4 and 9.1): no ingress and no egress, which also blocks IMDS
+# (169.254.169.254), the Kubernetes API, GitHub and DNS. The policies in networkpolicy-ingress.yaml and
+# cilium-mirror-egress.yaml add the only allowed paths; NetworkPolicies are additive, so nothing else gets through.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-sandbox-deny-all
+  namespace: autodev-sandbox
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-sandbox
+  policyTypes:
+    - Ingress
+    - Egress

@@ -1,0 +1,203 @@
+{
+  "$comment": "Output schema of step intake-triage (spec Section 5.2). Closed objects; length and range rules are checked in code.",
+  "type": "object",
+  "properties": {
+    "result": {
+      "type": "string",
+      "enum": [
+        "brief",
+        "questions"
+      ]
+    },
+    "brief": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "caseId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "bug",
+            "feature",
+            "question",
+            "other"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "S1",
+            "S2",
+            "S3",
+            "S4"
+          ]
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "component": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lob": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "ALPHA",
+              "BETA",
+              "GAMMA",
+              "DELTA",
+              "EPSILON",
+              "ZETA"
+            ]
+          }
+        },
+        "securitySensitive": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "observed": {
+          "type": "string"
+        },
+        "expected": {
+          "type": "string"
+        },
+        "repro": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "acceptanceCriteria": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "environment": {
+          "type": "string"
+        },
+        "regressionSince": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "productOwner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "noteShape": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "untrustedInputNotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "missingInfo": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "caseId",
+        "kind",
+        "severity",
+        "confidence",
+        "component",
+        "repo",
+        "lob",
+        "securitySensitive",
+        "summary",
+        "observed",
+        "expected",
+        "repro",
+        "acceptanceCriteria",
+        "environment",
+        "regressionSince",
+        "productOwner",
+        "noteShape",
+        "untrustedInputNotes",
+        "missingInfo"
+      ],
+      "additionalProperties": false
+    },
+    "questions": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "completeness": {
+          "type": "number"
+        },
+        "kindGuess": {
+          "type": "string",
+          "enum": [
+            "bug",
+            "feature",
+            "question",
+            "other"
+          ]
+        },
+        "missingInfo": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "round": {
+          "type": "integer"
+        },
+        "maxRounds": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "completeness",
+        "kindGuess",
+        "missingInfo",
+        "questions",
+        "round",
+        "maxRounds"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "result",
+    "brief",
+    "questions"
+  ],
+  "additionalProperties": false
+}

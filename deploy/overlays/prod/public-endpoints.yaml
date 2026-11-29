@@ -1,0 +1,112 @@
+# Public endpoints (prod) on the AKS application routing add-on, behind Azure Front Door with WAF (spec 3.1: rate and
+# geo rules, no body inspection on the chat and webhook paths). /dev/messages is Local mode only and never routed.
+# The portal and codec server sit behind Entra ID (Conditional Access; PIM for the codec server, spec 3.2 Z6).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: autodev-ingress
+  namespace: autodev
+  annotations:
+    kubernetes.azure.com/tls-cert-keyvault-uri: https://kv-autodev-ssi-prod.vault.azure.net/certificates/autodev-hooks
+spec:
+  ingressClassName: webapprouting.kubernetes.azure.com
+  tls:
+    - hosts: [hooks.prod.autodev.ssi.invalid]
+      secretName: keyvault-autodev-ingress
+  rules:
+    - host: hooks.prod.autodev.ssi.invalid
+      http:
+        paths:
+          - path: /slack/
+            pathType: Prefix
+            backend:
+              service:
+                name: autodev-ingress
+                port:
+                  name: http
+          - path: /api/messages
+            pathType: Prefix
+            backend:
+              service:
+                name: autodev-ingress
+                port:
+                  name: http
+          - path: /github/webhooks
+            pathType: Prefix
+            backend:
+              service:
+                name: autodev-ingress
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: autodev-portal
+  namespace: autodev
+  annotations:
+    kubernetes.azure.com/tls-cert-keyvault-uri: https://kv-autodev-ssi-prod.vault.azure.net/certificates/autodev-portal
+spec:
+  ingressClassName: webapprouting.kubernetes.azure.com
+  tls:
+    - hosts: [portal.prod.autodev.ssi.invalid]
+      secretName: keyvault-autodev-portal
+  rules:
+    - host: portal.prod.autodev.ssi.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: autodev-portal
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: autodev-governor
+  namespace: autodev
+  annotations:
+    kubernetes.azure.com/tls-cert-keyvault-uri: https://kv-autodev-ssi-prod.vault.azure.net/certificates/autodev-governor
+spec:
+  ingressClassName: webapprouting.kubernetes.azure.com
+  tls:
+    - hosts: [governor.prod.autodev.ssi.invalid]
+      secretName: keyvault-autodev-governor
+  rules:
+    - host: governor.prod.autodev.ssi.invalid
+      http:
+        paths:
+          - path: /github/webhooks
+            pathType: Prefix
+            backend:
+              service:
+                name: autodev-governor
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: autodev-codec-server
+  namespace: autodev
+  annotations:
+    kubernetes.azure.com/tls-cert-keyvault-uri: https://kv-autodev-ssi-prod.vault.azure.net/certificates/autodev-codec
+spec:
+  ingressClassName: webapprouting.kubernetes.azure.com
+  tls:
+    - hosts: [codec.prod.autodev.ssi.invalid]
+      secretName: keyvault-autodev-codec-server
+  rules:
+    - host: codec.prod.autodev.ssi.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: autodev-codec-server
+                port:
+                  name: http

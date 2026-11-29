@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    GitHub App authentication shared by every pool that calls GitHub (spec Sections 3.1 and 8.6): the RS256 App JWT signed in
+    Key Vault (PEM in Local only), repository- and permission-scoped installation tokens, and Octokit clients that go through
+    the configured base address. Also the configured principal directory (Section 8.5) and the sanitizer for model text bound
+    for GitHub (Sections 6.5 and 9.1), which the Writer and the integrations pool share. This library reads no App
+    configuration itself: each role binds its own App section, so a pool loads only the key of the App it uses.
+  -->
+  <PropertyGroup>
+    <RootNamespace>AutoDev.GitHubApps</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Octokit" />
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Azure.Security.KeyVault.Keys" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+
+</Project>

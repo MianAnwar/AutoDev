@@ -1,0 +1,25 @@
+{
+  "id": "autodev-bench-002",
+  "repo": "ssi/timekeeping-api",
+  "baseSha": "7c2e90ab11d4f0e9",
+  "kind": "bug",
+  "dataClass": "synthetic",
+  "text": "Synthetic report: overtime totals double count a split shift that crosses midnight for [PERSON_2].",
+  "gold": {
+    "faultFiles": ["src/Timekeeping.Api/Overtime/OvertimeCalculator.cs", "src/Timekeeping.Api/Shifts/ShiftSplitter.cs"],
+    "approvedScope": ["src/Timekeeping.Api/Shifts/ShiftSplitter.cs"],
+    "hiddenTests": ["Timekeeping.Api.Tests.OvertimeTests.SplitShiftCountsOnce", "Timekeeping.Api.Tests.OvertimeTests.MidnightBoundary"],
+    "repoFiles": ["src/Timekeeping.Api/Overtime/OvertimeCalculator.cs", "src/Timekeeping.Api/Shifts/ShiftSplitter.cs"]
+  },
+  "candidate": {
+    "suspects": [
+      { "id": "E1", "path": "src/Timekeeping.Api/Shifts/ShiftSplitter.cs", "lines": "30-52" }
+    ],
+    "diff": "diff --git a/src/Timekeeping.Api/Shifts/ShiftSplitter.cs b/src/Timekeeping.Api/Shifts/ShiftSplitter.cs\nindex 1111111..2222222 100644\n--- a/src/Timekeeping.Api/Shifts/ShiftSplitter.cs\n+++ b/src/Timekeeping.Api/Shifts/ShiftSplitter.cs\n@@ -41,1 +41,1 @@\n-        if (end <= midnight) return [shift];\n+        if (end < midnight) return [shift];\n",
+    "hiddenTestResults": {
+      "Timekeeping.Api.Tests.OvertimeTests.SplitShiftCountsOnce": true,
+      "Timekeeping.Api.Tests.OvertimeTests.MidnightBoundary": false
+    },
+    "costUsd": 6.87
+  }
+}

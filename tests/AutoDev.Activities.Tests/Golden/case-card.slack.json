@@ -1,0 +1,66 @@
+{
+  "text": "Investigation in progress.",
+  "blocks": [
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*Investigation in progress.*",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "Overnight shifts end before they start.",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "fields": [
+        {
+          "type": "plain_text",
+          "text": "Kind: bug",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Severity: S2",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Component: timekeeping-api",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Risk: Medium",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Jira: TK-2291",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Spend so far: $1.25",
+          "emoji": false
+        }
+      ]
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "mrkdwn",
+          "text": "AutoDev (AI) | Case AD-2026-004211 | AI-generated. | <https://autodev.ssi.test/cases/AD-2026-004211|Audit trail>",
+          "verbatim": true
+        }
+      ]
+    }
+  ]
+}

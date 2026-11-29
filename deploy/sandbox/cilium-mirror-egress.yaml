@@ -1,0 +1,34 @@
+# Mirror egress, only while a pod carries autodev.io/egress=mirror: the controller-side dotnet restore, and Implementer
+# pods whose approved plan lists new dependencies (spec Sections 3.1 and 9.1). The controller flips the label to "none"
+# after the restore and waits until sandboxd reports egress_locked before the agent's first turn.
+# DNS is limited to the mirror's name: Cilium's L7 DNS proxy refuses every other name, so resolving a random external
+# name fails (spec Section 11.6). Replace nuget-mirror.internal.example with the mirror FQDN.
+# VERIFY(spec §3.1): ACNS FQDN filtering on the AKS version in use (CiliumNetworkPolicy toFQDNs plus the DNS proxy).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodev-sandbox-mirror-egress
+  namespace: autodev-sandbox
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-sandbox
+      autodev.io/egress: mirror
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: nuget-mirror.internal.example
+    - toFQDNs:
+        - matchName: nuget-mirror.internal.example
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

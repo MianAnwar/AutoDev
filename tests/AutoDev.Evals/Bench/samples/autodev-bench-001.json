@@ -1,0 +1,23 @@
+{
+  "id": "autodev-bench-001",
+  "repo": "ssi/timekeeping-api",
+  "baseSha": "3f9a1c27d4e5b6a7",
+  "kind": "bug",
+  "dataClass": "synthetic",
+  "text": "Synthetic report: shift end times for [PERSON_1] round down to the previous quarter hour instead of the nearest one.",
+  "gold": {
+    "faultFiles": ["src/Timekeeping.Api/Shifts/ShiftRounding.cs"],
+    "approvedScope": ["src/Timekeeping.Api/Shifts/ShiftRounding.cs"],
+    "hiddenTests": ["Timekeeping.Api.Tests.ShiftRoundingTests.RoundsToNearestQuarterHour"],
+    "repoFiles": ["src/Timekeeping.Api/Shifts/ShiftRounding.cs", "src/Timekeeping.Api/Shifts/ShiftService.cs", "tests/Timekeeping.Api.Tests/ShiftRoundingTests.cs"]
+  },
+  "candidate": {
+    "suspects": [
+      { "id": "E1", "path": "src/Timekeeping.Api/Shifts/ShiftRounding.cs", "lines": "14-18" },
+      { "id": "E2", "path": "src/Timekeeping.Api/Shifts/ShiftService.cs", "lines": "40-44" }
+    ],
+    "diff": "diff --git a/src/Timekeeping.Api/Shifts/ShiftRounding.cs b/src/Timekeeping.Api/Shifts/ShiftRounding.cs\nindex 1111111..2222222 100644\n--- a/src/Timekeeping.Api/Shifts/ShiftRounding.cs\n+++ b/src/Timekeeping.Api/Shifts/ShiftRounding.cs\n@@ -15,1 +15,1 @@\n-        return Math.Floor(minutes / 15m) * 15m;\n+        return Math.Round(minutes / 15m, MidpointRounding.AwayFromZero) * 15m;\ndiff --git a/tests/Timekeeping.Api.Tests/ShiftRoundingTests.cs b/tests/Timekeeping.Api.Tests/ShiftRoundingTests.cs\nindex 3333333..4444444 100644\n--- a/tests/Timekeeping.Api.Tests/ShiftRoundingTests.cs\n+++ b/tests/Timekeeping.Api.Tests/ShiftRoundingTests.cs\n@@ -20,0 +21,3 @@\n+    [Fact]\n+    public void RoundsSevenAndAHalfUp() =>\n+        Assert.Equal(15m, ShiftRounding.ToQuarterHour(7.5m));\n",
+    "hiddenTestResults": { "Timekeeping.Api.Tests.ShiftRoundingTests.RoundsToNearestQuarterHour": true },
+    "costUsd": 4.12
+  }
+}

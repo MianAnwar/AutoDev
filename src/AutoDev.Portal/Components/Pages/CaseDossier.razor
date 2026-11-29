@@ -1,0 +1,107 @@
+@page "/cases/{CaseId}"
+@rendermode InteractiveServer
+@inject CaseAccessGuard Access
+@inject ILedgerStore Ledger
+@inject IOptions<PortalOptions> Options
+
+@* The dossier (spec Section 3.1): live GetStatus with the read model as fallback, and artifacts linked by ref only. A
+   security-sensitive case is shown only to the users CaseAccess allows (review finding SEC-6). *@
+<PageTitle>@CaseId</PageTitle>
+<h1>Case @CaseId</h1>
+
+@if (_denied)
+{
+    <p role="alert">You do not have access to this case.</p>
+}
+else if (_status is null)
+{
+    <p>@(_loaded ? "No such case." : "Loading.")</p>
+}
+else
+{
+    <p>@(_live ? "Live status from the case workflow." : "Status from the read model (the case workflow did not answer).")</p>
+    <dl>
+        <dt>State</dt><dd>@_status.State @(_status.PriorState is { } prior ? $"(was {prior})" : "")</dd>
+        <dt>Entered</dt><dd>@_status.StateEnteredAt.ToString("u", CultureInfo.InvariantCulture)</dd>
+        <dt>Kind and mode</dt><dd>@_status.Kind @_status.Mode</dd>
+        <dt>Risk tier and autonomy</dt><dd>@_status.Tier @_status.Autonomy</dd>
+        <dt>Security-sensitive</dt><dd>@(_status.SecuritySensitive ? "yes" : "no")</dd>
+        <dt>Park reason</dt><dd>@_status.ParkReason</dd>
+        <dt>Pause level</dt><dd>@_status.PauseLevel</dd>
+        <dt>Plan version and implement attempt</dt><dd>v@(_status.PlanVersion), attempt @_status.ImplementAttempt</dd>
+        <dt>Spend</dt><dd>@_status.SpentUsd.ToString("0.00", CultureInfo.InvariantCulture) of @_status.CaseCapUsd.ToString("0.00", CultureInfo.InvariantCulture) USD</dd>
+        <dt>Jira</dt><dd>@_status.JiraKey</dd>
+        <dt>Pull request</dt>
+        <dd>
+            @if (_status.Pr is { } pr)
+            {
+                <a href="@($"https://github.com/{Uri.EscapeDataString(pr.Repo.Owner)}/{Uri.EscapeDataString(pr.Repo.Name)}/pull/{pr.Number}")" rel="noreferrer">@pr.Repo.FullName()#@pr.Number</a>
+            }
+        </dd>
+        <dt>Open gate</dt>
+        <dd>
+            @if (GateRoutes.TryPage(_status.OpenGateId, out string? gateLink))
+            {
+                <a href="@gateLink">@_status.OpenGateKind</a>
+            }
+        </dd>
+    </dl>
+    <p><a href="@($"cases/{CaseId}/timeline")">Glass Box timeline</a></p>
+
+    <h2>Artifacts</h2>
+    @if (_artifacts.Count == 0)
+    {
+        <p>No artifacts recorded in the ledger yet.</p>
+    }
+    else
+    {
+        <ul>
+            @foreach (LedgerEntry entry in _artifacts)
+            {
+                <li><a href="@($"artifacts/{entry.ObjectRef}")">@entry.ObjectRef</a> (@entry.Action)</li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    private CaseStatus? _status;
+    private bool _live;
+    private bool _loaded;
+    private bool _denied;
+    private IReadOnlyList<LedgerEntry> _artifacts = [];
+
+    [Parameter]
+    public string CaseId { get; set; } = "";
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _status = null;
+        _artifacts = [];
+        _denied = false;
+        if (!Identifiers.IsCaseId(CaseId))
+        {
+            _loaded = true;
+            return;
+        }
+        System.Security.Claims.ClaimsPrincipal user = AuthenticationState is null ? new() : (await AuthenticationState).User;
+        CaseAccessCheck access = await Access.CheckAsync(user, CaseId, "dossier");
+        _loaded = true;
+        if (!access.Allowed)
+        {
+            // A case whose status cannot be read is refused too (fail closed), so a refusal does not reveal whether it exists.
+            _denied = true;
+            return;
+        }
+        _status = access.Status;
+        _live = access.Live;
+        if (_status is null) return;
+        _artifacts = (await Ledger.ReadCaseAsync(Options.Value.Tenant, CaseId))
+            .Where(e => e.ObjectRef?.StartsWith("art_", StringComparison.Ordinal) == true)
+            .DistinctBy(e => e.ObjectRef)
+            .ToList();
+    }
+}

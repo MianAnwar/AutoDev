@@ -1,0 +1,42 @@
+# Dependency updates (spec Section 11.2: pins are deliberate). NuGet pins live only in Directory.Packages.props; action
+# pins are full commit SHAs in .github/workflows. A cooldown keeps every proposed version at least two weeks old, and a
+# human reviews each pull request: the vulnerable-package gate and the replay gate run on it like any other.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    groups:
+      temporal:
+        patterns: ["Temporalio*", "TemporalCommunity.*"]
+      opentelemetry:
+        patterns: ["OpenTelemetry*"]
+      aspire:
+        patterns: ["Aspire.*"]
+      azure:
+        patterns: ["Azure.*"]
+      microsoft-extensions:
+        patterns: ["Microsoft.Extensions.*", "Microsoft.AspNetCore.*"]
+      grpc:
+        patterns: ["Grpc.*", "Google.Protobuf"]
+      test:
+        patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "NSubstitute", "Microsoft.Extensions.TimeProvider.Testing"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    groups:
+      actions:
+        patterns: ["*"]

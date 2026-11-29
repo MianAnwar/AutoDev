@@ -1,0 +1,61 @@
+{
+  "$comment": "Output schema of step change-reviewer (spec Section 5.2). Closed objects; length and range rules are checked in code.",
+  "type": "object",
+  "properties": {
+    "blocking": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "hunk": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "hunk",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "nits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "line",
+          "note"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "planConformance": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "blocking",
+    "nits",
+    "planConformance"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,22 @@
+@inherits LayoutComponentBase
+@inject IConfiguration Configuration
+
+<a class="skip" href="#main">Skip to content</a>
+<header>
+    <p class="brand">AutoDev portal</p>
+    <nav aria-label="Main">
+        <ul>
+            <li><NavLink href="cases" Match="NavLinkMatch.Prefix">Cases</NavLink></li>
+            <li><NavLink href="approvals">Approvals</NavLink></li>
+            <li><NavLink href="parking">Parking lot</NavLink></li>
+            <li><NavLink href="killswitch">Kill switch</NavLink></li>
+        </ul>
+    </nav>
+    @if (!EdgeMode.IsProduction(Configuration))
+    {
+        <p class="dev-banner" role="status">LOCAL DEVELOPMENT SIGN-IN: every request is signed in as the configured dev user. Not for production.</p>
+    }
+</header>
+<main id="main">
+    @Body
+</main>

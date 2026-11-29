@@ -1,0 +1,48 @@
+{
+  "$comment": "Input schema of the terminal tool submit_change (spec Section 5.3). Strict tool schema; limits checked in code.",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "done",
+        "blocked",
+        "incomplete",
+        "injection_suspected"
+      ]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "tests": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "type": "string"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "filter",
+        "passed",
+        "notes"
+      ],
+      "additionalProperties": false
+    },
+    "handoffNotes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "summary",
+    "tests",
+    "handoffNotes"
+  ],
+  "additionalProperties": false
+}

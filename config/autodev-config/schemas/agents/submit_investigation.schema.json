@@ -1,0 +1,96 @@
+{
+  "$comment": "Input schema of the terminal tool submit_investigation (spec Section 5.3). Strict tool schema; limits checked in code. suspects[].lines is a 1-based inclusive range (41-58) and sha the pinned base SHA; the harness adds quoteSha256 from the recorded evidence, so investigation.report suspects carry lines, sha and quoteSha256 for ValidateEvidence.",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "localized",
+        "not_localized",
+        "incomplete",
+        "injection_suspected"
+      ]
+    },
+    "suspects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "claim": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "lines",
+          "sha",
+          "claim"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "introducedBy": {
+      "type": "object",
+      "properties": {
+        "pr": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "pr",
+        "release",
+        "commit"
+      ],
+      "additionalProperties": false
+    },
+    "openQuestions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "notes": {
+      "type": "string"
+    },
+    "handoffNotes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "suspects",
+    "introducedBy",
+    "openQuestions",
+    "notes",
+    "handoffNotes"
+  ],
+  "additionalProperties": false
+}

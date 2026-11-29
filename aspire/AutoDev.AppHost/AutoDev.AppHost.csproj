@@ -1,0 +1,33 @@
+<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UserSecretsId>autodev-apphost</UserSecretsId>
+    <!-- The Aspire CLI bundle is optional for local runs; dashboard and resources work without it. -->
+    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AutoDev.Hosts.Orchestrator\AutoDev.Hosts.Orchestrator.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Hosts.Phases\AutoDev.Hosts.Phases.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Hosts.Workers\AutoDev.Hosts.Workers.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Ingress\AutoDev.Ingress.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Dispatcher\AutoDev.Dispatcher.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.ApprovalSigner\AutoDev.ApprovalSigner.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Governor\AutoDev.Governor.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Portal\AutoDev.Portal.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.LlmGateway\AutoDev.LlmGateway.csproj" />
+    <!-- Not a resource: built so the sandbox workers' Local provisioner can start sandboxd from its output (Projects metadata gives the path). -->
+    <ProjectReference Include="..\..\src\AutoDev.Sandbox.Daemon\AutoDev.Sandbox.Daemon.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+    <PackageReference Include="Aspire.Hosting.Redis" />
+    <PackageReference Include="TemporalCommunity.Aspire.Hosting" />
+    <!-- The AppHost sets the Local Worker Deployment versions current through the Temporal API (WorkerVersions). -->
+    <PackageReference Include="Temporalio" />
+  </ItemGroup>
+
+</Project>

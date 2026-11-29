@@ -1,0 +1,54 @@
+# Tool policy enforced by the agent PEP and re-checked by ValidateChangeset (spec Sections 5.3, 5.4, 5.6 and 9.1).
+# A wider allowlist needs RAI Board sign-off (Section 8.10).
+protectedPaths:
+  - ".github/workflows/**"
+  - ".github/actions/**"
+  - ".github/dependabot.yml"
+  - "CODEOWNERS"
+  - ".github/CODEOWNERS"
+  - "docs/CODEOWNERS"
+  - "Directory.Build.props"
+  - "Directory.Build.targets"
+  - "Directory.Packages.props"   # one exception: a PackageVersion for a dependency the approved plan lists
+  - "*.props"
+  - "*.targets"
+  - "NuGet.config"
+  - "nuget.config"
+  - "global.json"
+  - ".config/dotnet-tools.json"
+  - "*.runsettings"
+  - "xunit.runner.json"
+  - "/build.*"
+  - "eng/**"
+  - "scripts/ci/**"
+  - "Dockerfile*"
+  - ".gitattributes"
+  - ".gitmodules"
+  - ".autodev/**"
+  - "infra/**"
+  - "deploy/**"
+  - "**/*.bicep"
+  - "**/*.tf"
+  - "appsettings.Production.json"
+phiFixtureDenyList:
+  - "**/fixtures/phi/**"
+  - "**/TestData/Patients/**"
+  - "**/*.phi.json"
+csprojDeniedElements: [Target, Exec, UsingTask]
+pathClasses:
+  tests: ["tests/**", "test/**", "**/*.Tests/**", "**/*Tests.cs"]
+  docs: ["docs/**", "**/*.md"]
+  generated: ["**/*.g.cs", "**/*.Designer.cs", "**/obj/**", "**/bin/**"]
+  lockFiles: ["**/packages.lock.json", "**/package-lock.json", "**/yarn.lock"]
+  migrations: ["**/Migrations/**", "**/*.sql"]
+  publicContracts: ["**/openapi*.json", "**/openapi*.yaml", "**/ErrorCodes.cs"]
+agents:
+  investigator:
+    tools: [search_code, read_file, list_dir, git_log, git_blame, git_show, record_evidence, submit_investigation]
+  impact-analyst:
+    tools: [search_code, read_file, list_dir, git_log, git_blame, git_show, submit_impact]
+  reproducer:
+    tools: [search_code, read_file, list_dir, git_log, git_blame, git_show, write_test_file, run_build, run_tests, submit_repro]
+    writableGlobs: ["tests/**"]
+  implementer:
+    tools: [str_replace_based_edit_tool, search_code, read_file, list_dir, git_diff, run_build, run_tests, run_format, run_command, request_scope_change, submit_change]

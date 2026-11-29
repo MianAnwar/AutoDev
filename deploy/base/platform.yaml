@@ -1,0 +1,238 @@
+# Namespaces, the default-deny network baseline, egress shared by pod label, and the sandbox namespace's supporting
+# objects (spec Sections 3.1, 3.2 and 9.1). Per-deployment policies live beside each deployment.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: autodev
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+# Sandbox pods (deploy/sandbox): Kata VMs on the tainted pool, deny-all by default.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: autodev-sandbox
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+# Nothing in or out unless a policy below or beside a deployment allows it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-default-deny
+  namespace: autodev
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# DNS through Cilium's DNS proxy, which every toFQDNs rule needs (Azure CNI powered by Cilium with ACNS).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodev-dns
+  namespace: autodev
+spec:
+  endpointSelector: {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+---
+# Every pod with a workload identity exchanges its token at Entra ID.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodev-egress-entra
+  namespace: autodev
+spec:
+  endpointSelector:
+    matchLabels:
+      azure.workload.identity/use: "true"
+  egress:
+    - toFQDNs:
+        - matchName: login.microsoftonline.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# Temporal Cloud (one namespace per tenant and environment; API key plus TLS).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodev-egress-temporal
+  namespace: autodev
+spec:
+  endpointSelector:
+    matchLabels:
+      autodev.io/temporal: "true"
+  egress:
+    - toFQDNs:
+        - matchPattern: "*.tmprl.cloud"
+      toPorts:
+        - ports:
+            - port: "7233"
+              protocol: TCP
+---
+# Azure Database for PostgreSQL (Entra authentication) and the artifact store (Blob Storage).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodev-egress-data
+  namespace: autodev
+spec:
+  endpointSelector:
+    matchLabels:
+      autodev.io/data: "true"
+  egress:
+    - toFQDNs:
+        - matchPattern: "*.postgres.database.azure.com"
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    - toFQDNs:
+        - matchPattern: "*.blob.core.windows.net"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# Key Vault reads and signing at run time (secrets by URI, non-exportable keys). Secrets that are plain settings arrive
+# through the CSI driver instead, which runs on the node, so pods that only use those need no vault egress.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodev-egress-keyvault
+  namespace: autodev
+spec:
+  endpointSelector:
+    matchLabels:
+      autodev.io/keyvault: "true"
+  egress:
+    - toFQDNs:
+        - matchPattern: "*.vault.azure.net"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# Every pod may export telemetry (OTLP) to the collector, and nowhere else (spec 7.7: metadata only).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-egress-telemetry
+  namespace: autodev
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-otel-collector
+      ports:
+        - port: 4317
+          protocol: TCP
+        - port: 4318
+          protocol: TCP
+---
+# The workload CA (cert-manager CA issuer). One CA issues the sandbox pods' server certificates (deploy/sandbox
+# pod template) and the controller and runner certificates here, so each side trusts the other's chain. The CA key pair
+# Secret autodev-sandbox-ca-keypair is provisioned by the platform team in both namespaces and is never in this repo.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: autodev-sandbox-ca
+  namespace: autodev
+spec:
+  ca:
+    secretName: autodev-sandbox-ca-keypair
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: autodev-sandbox-ca
+  namespace: autodev-sandbox
+spec:
+  ca:
+    secretName: autodev-sandbox-ca-keypair
+---
+# Sandbox pods never preempt control-plane workloads; the cluster autoscaler adds sandbox nodes instead (spec 10.1).
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: autodev-sandbox
+value: 1000
+preemptionPolicy: Never
+globalDefault: false
+description: Single-use AutoDev sandbox pods (spec Section 10.1).
+---
+# The sandbox pods' service account: no RBAC bindings and its token is never mounted (spec 3.2 Z4).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: autodev-sandbox
+  namespace: autodev-sandbox
+automountServiceAccountToken: false
+---
+# The only Kubernetes permissions in AutoDev (deploy/sandbox/README.md): the sandbox controller and verify-runner create,
+# read, relabel and delete pods in autodev-sandbox, and exec into them to stream git bundles.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: autodev-sandbox-controller
+  namespace: autodev-sandbox
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, get, list, patch, delete]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: autodev-sandbox-controller
+  namespace: autodev-sandbox
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: autodev-sandbox-controller
+subjects:
+  - kind: ServiceAccount
+    name: sandbox-controller
+    namespace: autodev
+  - kind: ServiceAccount
+    name: verify-runner
+    namespace: autodev
+---
+# The trust store of the agent runners (SSL_CERT_FILE): the public roots plus the workload CA, kept current by
+# trust-manager. Its source is a copy of the CA certificate (ca.crt only, no key) in trust-manager's trust namespace.
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: autodev-trust-bundle
+spec:
+  sources:
+    - useDefaultCAs: true
+    - secret:
+        name: autodev-workload-ca
+        key: ca.crt
+  target:
+    configMap:
+      key: ca-certificates.crt
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: autodev

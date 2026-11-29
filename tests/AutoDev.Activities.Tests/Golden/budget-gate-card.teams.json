@@ -1,0 +1,69 @@
+{
+  "type": "AdaptiveCard",
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Budget extension needs approval",
+      "wrap": true,
+      "weight": "Bolder"
+    },
+    {
+      "type": "TextBlock",
+      "text": "This decision is made in the portal, where an approval sets the new cap.",
+      "wrap": true
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        {
+          "title": "Spend so far",
+          "value": "$11.40"
+        },
+        {
+          "title": "Next step estimate",
+          "value": "$3.10"
+        },
+        {
+          "title": "Requested increment",
+          "value": "$5.00"
+        },
+        {
+          "title": "Current cap",
+          "value": "$12.00"
+        },
+        {
+          "title": "Risk",
+          "value": "Medium"
+        },
+        {
+          "title": "Approvals needed",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "type": "ActionSet",
+      "actions": [
+        {
+          "type": "Action.OpenUrl",
+          "title": "Decide in portal",
+          "url": "https://autodev.ssi.test/cases/AD-2026-004211/gates/1"
+        },
+        {
+          "type": "Action.OpenUrl",
+          "title": "Audit trail",
+          "url": "https://autodev.ssi.test/cases/AD-2026-004211"
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "AutoDev \\(AI\\) \\| Case AD-2026-004211 \\| AI-generated.",
+      "wrap": true,
+      "isSubtle": true,
+      "size": "Small"
+    }
+  ]
+}

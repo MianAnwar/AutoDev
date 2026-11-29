@@ -1,0 +1,15 @@
+# Budgets (spec Sections 5.3, 5.5 and 10.10). Agent caps here may only tighten the catalog values; the harness uses
+# the smaller of these and the workflow's AgentRunInput.Budget.
+caseCapsUsd: { Low: 25, Medium: 40, High: 60 }
+diffLineCaps: { Low: 50, Medium: 400 }
+highDiffCapPercentOverEstimate: 25
+maxImplementationAttempts: 3
+agents:
+  investigator:   { toolCalls: 40, inputTokens: 2000000, wallClockMinutes: 25, usd: 6 }
+  impact-analyst: { toolCalls: 35, inputTokens: 1800000, wallClockMinutes: 25, usd: 5 }
+  reproducer:     { toolCalls: 30, inputTokens: 1200000, wallClockMinutes: 25, usd: 4 }
+  implementer:    { toolCalls: 60, inputTokens: 3500000, wallClockMinutes: 45, usd: 10 }
+changeset:
+  maxFileBytes: 262144
+  maxDiffLines: 2000
+  maxFilesChanged: 60

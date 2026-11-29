@@ -1,0 +1,53 @@
+{
+  "$comment": "Output schema of step duplicate-judge (spec Section 5.2). Closed objects; length and range rules are checked in code.",
+  "type": "object",
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "distinct",
+        "related_not_duplicate",
+        "duplicate"
+      ]
+    },
+    "confidence": {
+      "type": "number"
+    },
+    "duplicateOf": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "score",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "verdict",
+    "confidence",
+    "duplicateOf",
+    "candidates"
+  ],
+  "additionalProperties": false
+}

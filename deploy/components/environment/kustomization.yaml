@@ -1,0 +1,143 @@
+# Copies one environment's values (the overlay's autodev-environment ConfigMap, never applied to the cluster) into the
+# base: the Entra tenant, the Key Vault, the release build ID, the Temporal namespace for KEDA, and the client ID of
+# each workload identity (spec 8.6: one Entra workload identity per pool). Every target starts as set-by-overlay.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+replacements:
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.tenantId}
+    targets:
+      - select: {kind: SecretProviderClass}
+        fieldPaths: [spec.parameters.tenantId]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.keyVaultName}
+    targets:
+      - select: {kind: SecretProviderClass}
+        fieldPaths: [spec.parameters.keyvaultName]
+  # BUILD_ID is the Worker Deployment build ID of every Temporal worker and the service.version of every service; it
+  # must equal the image tag set in the overlay's images list.
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.buildId}
+    targets:
+      - select: {kind: Deployment}
+        reject:
+          - name: autodev-otel-collector
+        fieldPaths: ["spec.template.spec.containers.[name=app].env.[name=BUILD_ID].value"]
+      - select: {kind: ScaledObject}
+        fieldPaths: ["spec.triggers.[type=temporal].metadata.workerDeploymentBuildId"]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.temporalNamespace}
+    targets:
+      - select: {kind: ScaledObject}
+        fieldPaths: ["spec.triggers.[type=temporal].metadata.namespace"]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-agent-runner-explore}
+    targets:
+      - select: {kind: ServiceAccount, name: agent-runner-explore}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: agent-runner-explore}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-agent-runner-implement}
+    targets:
+      - select: {kind: ServiceAccount, name: agent-runner-implement}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: agent-runner-implement}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-approval-signer}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-approval-signer}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-approval-signer}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-codec-server}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-codec-server}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-codec-server}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-dispatcher}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-dispatcher}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-dispatcher}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-finops}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-finops}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-finops}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-github-writer}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-github-writer}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-github-writer}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-governor}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-governor}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-governor}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-ingress}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-ingress}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-ingress}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-integrations}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-integrations}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-integrations}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-llm-gateway}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-llm-gateway}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-llm-gateway}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-llm-steps}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-llm-steps}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-llm-steps}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-orchestrator}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-orchestrator}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-orchestrator}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-otel-collector}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-otel-collector}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-otel-collector}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-phases}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-phases}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-phases}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-portal}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-portal}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-portal}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-autodev-replay-runner}
+    targets:
+      - select: {kind: ServiceAccount, name: autodev-replay-runner}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: autodev-replay-runner}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-sandbox-controller}
+    targets:
+      - select: {kind: ServiceAccount, name: sandbox-controller}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: sandbox-controller}
+        fieldPaths: [spec.parameters.clientID]
+  - source: {kind: ConfigMap, name: autodev-environment, fieldPath: data.wi-verify-runner}
+    targets:
+      - select: {kind: ServiceAccount, name: verify-runner}
+        fieldPaths: ["metadata.annotations.[azure.workload.identity/client-id]"]
+      - select: {kind: SecretProviderClass, name: verify-runner}
+        fieldPaths: [spec.parameters.clientID]

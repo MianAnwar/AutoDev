@@ -1,0 +1,11 @@
+@*
+    Model-written (untrusted-derived) text, rendered as HTML-encoded plain text with line breaks kept by CSS.
+    Never MarkupString (spec Section 9.1 stored-XSS rule). Markdig and HtmlSanitizer are not pinned, so no Markdown is rendered.
+*@
+<div class="model-text">@Text</div>
+
+@code {
+    /// <summary>The text to show; null renders an empty block.</summary>
+    [Parameter, EditorRequired]
+    public string? Text { get; set; }
+}

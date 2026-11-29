@@ -1,0 +1,80 @@
+@page "/killswitch"
+@attribute [Authorize(Policy = PortalClaims.OperatorsPolicy)]
+@inject IKillSwitchStore Switches
+
+@*
+    Kill switches K1 to K3 (spec Section 8.7). Engaging records the switch, ledgers it and, for K2 and K3, sends the signed batch
+    Pause. Resuming needs step-up sign-in; from K2 up it needs two people, the AI Platform Owner and Security, each asserting
+    within the 5-minute token window. K4 is runbook-only.
+*@
+<PageTitle>Kill switch</PageTitle>
+<h1>Kill switch</h1>
+<ResultMessage Code="@Result" />
+
+<h2>Engaged</h2>
+@if (_active.Count == 0)
+{
+    <p>No switch is engaged.</p>
+}
+else
+{
+    <table>
+        <caption>Active switches</caption>
+        <thead><tr><th scope="col">Level</th><th scope="col">Scope</th><th scope="col">Reason</th><th scope="col">Engaged (UTC)</th><th scope="col">Resume</th></tr></thead>
+        <tbody>
+            @foreach (KillSwitchState item in _active)
+            {
+                <tr>
+                    <td>@item.Level</td>
+                    <td>@item.Scope.Key()</td>
+                    <td>@item.ReasonCode</td>
+                    <td>@item.EngagedAt.ToString("u", CultureInfo.InvariantCulture)</td>
+                    <td>
+                        <form method="post" action="/portal/killswitch/resume">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="SwitchId" value="@item.Id" />
+                            <button type="submit">Assert resume@(item.Level >= PauseLevel.K2 ? " (needs APO and SEC)" : "")</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<h2>Engage</h2>
+<form method="post" action="/portal/killswitch/engage">
+    <AntiforgeryToken />
+    <label for="level">Level</label>
+    <select id="level" name="Level">
+        <option value="K1">K1 intake pause (OPS)</option>
+        <option value="K2">K2 side-effect freeze (OPS or SEC)</option>
+        <option value="K3">K3 agent stop (SEC)</option>
+    </select>
+    <label for="scope">Scope</label>
+    <select id="scope" name="ScopeKind">
+        @foreach (string kind in Enum.GetNames<KillSwitchScopeKind>())
+        {
+            <option value="@kind">@kind</option>
+        }
+    </select>
+    <label for="value">Scope value (empty for Global; tenant, owner/name, channel key, agent version or model)</label>
+    <input id="value" name="ScopeValue" type="text" maxlength="200" />
+    <label for="reason">Reason</label>
+    <select id="reason" name="ReasonCode">
+        @foreach (string reasonCode in ReasonCodes.KillSwitch)
+        {
+            <option value="@reasonCode">@reasonCode</option>
+        }
+    </select>
+    <button type="submit">Engage</button>
+</form>
+
+@code {
+    private IReadOnlyList<KillSwitchState> _active = [];
+
+    [SupplyParameterFromQuery(Name = "result")]
+    public string? Result { get; set; }
+
+    protected override async Task OnInitializedAsync() => _active = await Switches.GetActiveAsync();
+}

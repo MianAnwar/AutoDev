@@ -1,0 +1,93 @@
+# The only ingress to sandboxd (port 8443, mTLS plus a per-run token): the sandbox controller (Bind, Materialize,
+# ApplyPatch, Restore, Status, ExtractChangeset) and the runner deployment that matches the pod's autodev.io/runner label
+# (spec Section 3.2 Z4: ingress only from the leasing runner). sandboxd also checks the caller's certificate identity.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-sandbox-from-controller
+  namespace: autodev-sandbox
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-sandbox
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: autodev
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-sandbox-controller
+      ports:
+        - port: 8443
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-sandbox-from-explore-runner
+  namespace: autodev-sandbox
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-sandbox
+      autodev.io/runner: explore
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: autodev
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-agent-runner-explore
+      ports:
+        - port: 8443
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-sandbox-from-implement-runner
+  namespace: autodev-sandbox
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-sandbox
+      autodev.io/runner: implement
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: autodev
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-agent-runner-implement
+      ports:
+        - port: 8443
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-sandbox-from-verify-runner
+  namespace: autodev-sandbox
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-sandbox
+      autodev.io/runner: verify
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: autodev
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-verify-runner
+      ports:
+        - port: 8443
+          protocol: TCP

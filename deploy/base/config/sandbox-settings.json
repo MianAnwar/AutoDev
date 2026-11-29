@@ -1,0 +1,12 @@
+{
+  "AutoDev": {
+    "Sandbox": {
+      "TlsCsiAttributes": {
+        "csi.cert-manager.io/issuer-name": "autodev-sandbox-ca",
+        "csi.cert-manager.io/issuer-kind": "Issuer",
+        "csi.cert-manager.io/uri-sans": "spiffe://autodev/ns/${POD_NAMESPACE}/sandbox/${POD_NAME}",
+        "csi.cert-manager.io/duration": "3h"
+      }
+    }
+  }
+}

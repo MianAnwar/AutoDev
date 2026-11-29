@@ -1,0 +1,17 @@
+# Local mode only (AutoDev:Policy:LocalDirectoryPath): a fake CODEOWNERS and role directory with synthetic object IDs.
+# Production reads CODEOWNERS from GitHub and roles from Microsoft Graph.
+codeOwners:
+  ssi/timekeeping-api: |
+    *                              @tk-owners
+    /src/Timekeeping.Api/Payroll/  @payroll-owners
+handles:
+  "@tk-owners": [00000000-0000-0000-0000-0000000000a1, 00000000-0000-0000-0000-0000000000a2]
+  "@payroll-owners": [00000000-0000-0000-0000-0000000000a3]
+groups:
+  grp-autodev-approvers-timekeeping: [00000000-0000-0000-0000-0000000000a1, 00000000-0000-0000-0000-0000000000a2, 00000000-0000-0000-0000-0000000000a3]
+teams:
+  timekeeping:
+    EngineeringManager: [00000000-0000-0000-0000-0000000000e1]
+    TechLead: [00000000-0000-0000-0000-0000000000a2]
+    ProductOwner: [00000000-0000-0000-0000-0000000000f1]
+    SecurityChampion: [00000000-0000-0000-0000-0000000000b1]

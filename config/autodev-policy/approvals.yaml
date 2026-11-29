@@ -1,0 +1,89 @@
+# Approval matrix (spec Section 8.4). Ladder offsets are business hours from gate open (8-hour business day); the gate
+# snapshot converts them to wall-clock deltas with the team calendar. Expiry is hard-capped at 7 calendar days.
+approverGroupPrefix: grp-autodev-approvers-
+# The Entra Conditional Access authentication context a step-up gate requires in the token's acrs claim (Section 8.4).
+stepUpAuthContext: c1
+tiers:
+  Low:
+    quorum: 1
+    roleSlots: [[PlanApprover]]
+    requesterMayApprove: [DocsOnly, TestsOnly]
+    stepUp: false
+    portalOnly: false
+    expiryBusinessDays: 5
+    approvalValidityDays: 7
+    ladder:
+      - { atBusinessHours: 4, audience: Thread }
+      - { atBusinessHours: 8, audience: TeamChannel }
+      - { atBusinessHours: 16, audience: EngineeringManager }
+  Medium:
+    quorum: 1
+    roleSlots: [[PlanApprover]]
+    stepUp: false
+    portalOnly: false
+    expiryBusinessDays: 5
+    approvalValidityDays: 7
+    ladder:
+      - { atBusinessHours: 4, audience: Thread }
+      - { atBusinessHours: 8, audience: TeamChannel }
+      - { atBusinessHours: 16, audience: EngineeringManager }
+  MediumFeature:
+    quorum: 2
+    roleSlots: [[ProductOwner], [TechLead]]
+    stepUp: false
+    portalOnly: false
+    expiryBusinessDays: 5
+    approvalValidityDays: 7
+    ladder:
+      - { atBusinessHours: 4, audience: Thread }
+      - { atBusinessHours: 8, audience: TeamChannel }
+      - { atBusinessHours: 16, audience: EngineeringManager }
+  High:
+    quorum: 2
+    roleSlots: [[PlanApprover], [EngineeringManager, TechLead]]
+    stepUp: true
+    portalOnly: true
+    expiryBusinessDays: 3
+    approvalValidityDays: 3
+    ladder:
+      - { atBusinessHours: 4, audience: EngineeringManager }
+      - { atBusinessHours: 8, audience: Director }
+  HighFeature:
+    quorum: 3
+    roleSlots: [[PlanApprover], [EngineeringManager, TechLead], [ProductOwner]]
+    stepUp: true
+    portalOnly: true
+    expiryBusinessDays: 3
+    approvalValidityDays: 3
+    ladder:
+      - { atBusinessHours: 4, audience: EngineeringManager }
+      - { atBusinessHours: 8, audience: Director }
+gates:
+  Clarification:
+    roles: [Requester, CaseOwner]
+    expiryBusinessDays: 5
+    ladder:
+      - { atBusinessHours: 8, audience: Thread }
+  DuplicateConfirmation:
+    roles: [Requester, CaseOwner]
+    expiryBusinessDays: 1
+    ladder:
+      - { atBusinessHours: 4, audience: Thread }
+  Escalation:
+    roles: [CaseOwner, EngineeringManager]
+    expiryBusinessDays: 5
+    ladder:
+      - { atBusinessHours: 4, audience: Thread }
+      - { atBusinessHours: 16, audience: EngineeringManager }
+  BudgetExtension:
+    roles: [CaseOwner]
+    expiryBusinessDays: 2
+    ladder:
+      - { atBusinessHours: 4, audience: Thread }
+calendar:
+  utcOffsetMinutes: -300
+  timeZoneId: America/New_York
+  dayStart: "09:00"
+  dayEnd: "17:00"
+  holidays: [2026-11-26, 2026-12-25, 2027-01-01]
+teamCalendars: {}

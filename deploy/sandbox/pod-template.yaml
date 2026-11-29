@@ -1,0 +1,86 @@
+# Sandbox pod template (AutoDev:Sandbox:PodTemplatePath). SandboxPodBuilder starts from this file for scheduling and
+# resources, then FORCES every isolation setting below in code, so editing them here cannot weaken a pod: RuntimeClass,
+# no service-account token, no service links, no host namespaces, non-root, read-only root filesystem, no privilege
+# escalation, all capabilities dropped, RuntimeDefault seccomp, activeDeadlineSeconds = TTL, labels and TTL annotation.
+# Name, labels (tenant, case, run, attempt, mode, runner, egress, state), the image digest, environment, volumes and
+# mounts are generated per sandbox (the TLS volume from AutoDev:Sandbox:TlsCsiAttributes); they are shown here as the
+# builder renders them. Spec Sections 3.1, 3.2 Z4, 9.1 and 10.1 (4 vCPU, 16 GiB, 3 pods per D16s_v5 node).
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/part-of: autodev
+spec:
+  priorityClassName: autodev-sandbox
+  runtimeClassName: kata-vm-isolation
+  serviceAccountName: autodev-sandbox
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  hostNetwork: false
+  hostPID: false
+  hostIPC: false
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 5
+  nodeSelector:
+    autodev.io/pool: sandbox
+  tolerations:
+    - key: autodev.io/sandbox
+      operator: Exists
+      effect: NoSchedule
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: autodev-sandbox
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: sandboxd
+      image: replaced-per-sandbox  # the allowlisted digest from AutoDev:Sandbox:Image
+      resources:
+        requests:
+          cpu: "4"
+          memory: 16Gi
+          ephemeral-storage: 32Gi
+        limits:
+          cpu: "4"
+          memory: 16Gi
+          ephemeral-storage: 32Gi
+      securityContext:
+        runAsNonRoot: true
+        allowPrivilegeEscalation: false
+        privileged: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+        seccompProfile:
+          type: RuntimeDefault
+      volumeMounts:
+        - { name: workspace, mountPath: /workspace }
+        - { name: inbox, mountPath: /sandbox/inbox }
+        - { name: packages, mountPath: /sandbox/nuget }
+        - { name: scratch, mountPath: /tmp }
+        - { name: tls, mountPath: /etc/sandboxd/tls, readOnly: true }
+  volumes:
+    - { name: workspace, emptyDir: { sizeLimit: 16Gi } }
+    - { name: inbox, emptyDir: { sizeLimit: 2Gi } }
+    - { name: packages, emptyDir: { sizeLimit: 8Gi } }
+    - { name: scratch, emptyDir: { sizeLimit: 4Gi } }
+    # Per-pod server certificate from the cert-manager CSI driver (AutoDev:Sandbox:TlsCsiAttributes).
+    # VERIFY(spec §3.2): issuer, URI SAN format and a lifetime longer than the 2 h pod maximum.
+    - name: tls
+      csi:
+        driver: csi.cert-manager.io
+        readOnly: true
+        volumeAttributes:
+          csi.cert-manager.io/issuer-name: autodev-sandbox-ca
+          csi.cert-manager.io/issuer-kind: Issuer
+          csi.cert-manager.io/uri-sans: "spiffe://autodev/ns/${POD_NAMESPACE}/sandbox/${POD_NAME}"
+          csi.cert-manager.io/duration: 3h

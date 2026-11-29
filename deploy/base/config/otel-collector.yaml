@@ -1,0 +1,68 @@
+# OpenTelemetry Collector configuration (spec Sections 7.2, 7.4 and 7.7).
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 25
+  # Second line of defense: AutoDev exports metadata only (spec 7.7). Any attribute value that still looks like an
+  # e-mail address, a US SSN, a JWT or a Claude, GitHub or Slack credential is masked, and a summary is recorded.
+  redaction:
+    allow_all_keys: true
+    blocked_values:
+      - "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
+      - "\\b[0-9]{3}-[0-9]{2}-[0-9]{4}\\b"
+      - "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+"
+      - "sk-ant-[A-Za-z0-9_-]+"
+      - "gh[pousr]_[A-Za-z0-9]{20,}"
+      - "xox[abprs]-[A-Za-z0-9-]+"
+    summary: info
+  # Keep every error, every trace over 10 s, and 10% of the rest (one trace per phase run, spec 7.2).
+  tail_sampling:
+    decision_wait: 30s
+    policies:
+      - name: errors
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: slow
+        type: latency
+        latency:
+          threshold_ms: 10000
+      - name: baseline
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: 10
+  batch: {}
+
+exporters:
+  # TODO(spec §7.4): metrics go to Application Insights; Managed Prometheus needs remote write with Entra authentication.
+  azuremonitor:
+    connection_string: ${env:APPLICATIONINSIGHTS_CONNECTION_STRING}
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, redaction, tail_sampling, batch]
+      exporters: [azuremonitor]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, redaction, batch]
+      exporters: [azuremonitor]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [azuremonitor]

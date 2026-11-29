@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>AutoDev.Activities.GitHubWriter</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AutoDev.Contracts\AutoDev.Contracts.csproj" />
+    <ProjectReference Include="..\AutoDev.Observability\AutoDev.Observability.csproj" />
+    <ProjectReference Include="..\AutoDev.Data\AutoDev.Data.csproj" />
+    <ProjectReference Include="..\AutoDev.GitHubApps\AutoDev.GitHubApps.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Temporalio" />
+    <PackageReference Include="Temporalio.Extensions.Hosting" />
+    <PackageReference Include="Octokit" />
+    <PackageReference Include="Azure.Security.KeyVault.Secrets" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AutoDev.Activities.Tests" />
+  </ItemGroup>
+
+</Project>

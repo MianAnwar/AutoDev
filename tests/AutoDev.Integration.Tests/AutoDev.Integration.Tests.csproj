@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutoDev.Integration.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The worker roles (and, through them, every activity library), the edge services that start and decide cases, and
+         sandboxd, which the Local provisioner runs in process. Daemon and controller both generate the sandboxd protocol
+         types; the alias keeps the daemon's apart. -->
+    <ProjectReference Include="..\..\src\AutoDev.Hosts.Workers\AutoDev.Hosts.Workers.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Ingress\AutoDev.Ingress.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Dispatcher\AutoDev.Dispatcher.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.ApprovalSigner\AutoDev.ApprovalSigner.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Sandbox.Daemon\AutoDev.Sandbox.Daemon.csproj" Aliases="sandboxd" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Temporalio" />
+    <PackageReference Include="Temporalio.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The worker host's DI smoke tests (Hosts.Workers keeps them out of its executable). -->
+    <Compile Include="..\..\src\AutoDev.Hosts.Workers\SmokeTests\*.cs" LinkBase="SmokeTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

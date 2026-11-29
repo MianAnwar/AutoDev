@@ -1,0 +1,182 @@
+{
+  "type": "AdaptiveCard",
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Plan v1 ready for approval \\| sha256:3f9a1c27",
+      "wrap": true,
+      "weight": "Bolder"
+    },
+    {
+      "type": "TextBlock",
+      "text": "Option A \\(recommended\\): Roll the end to the next local day  see . 1 files in scope, about 45 lines, 4 tests.",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "Option B: Revert PR \\#1412 \\[click\\]\\(https\\[:\\]//evil.example\\) ＠here. 1 files in scope, about 30 lines, 1 tests.",
+      "wrap": true
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        {
+          "title": "Estimated cost",
+          "value": "$3.90"
+        },
+        {
+          "title": "Files in scope",
+          "value": "src/Timekeeping.Domain/Shifts/ShiftWindow.cs, tests/Timekeeping.Domain.Tests/ShiftWindowTests.cs"
+        },
+        {
+          "title": "Risk",
+          "value": "Medium"
+        },
+        {
+          "title": "Approvals needed",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "type": "Input.Text",
+      "id": "comment",
+      "isMultiline": true,
+      "maxLength": 2000,
+      "placeholder": "Comment (required to request changes)"
+    },
+    {
+      "type": "ActionSet",
+      "actions": [
+        {
+          "type": "Action.Execute",
+          "title": "Approve A",
+          "verb": "autodev.gate.approve.a",
+          "data": {
+            "caseId": "AD-2026-004211",
+            "gateId": "case/AD-2026-004211/gate/1",
+            "planVersion": 1,
+            "planSha256": "3f9a1c27b0d4e5f60718293a4b5c6d7e8f9012345678901234567890abcdef12",
+            "nonce": "n-0001",
+            "decision": "Approve",
+            "option": "A"
+          },
+          "fallback": {
+            "type": "Action.Submit",
+            "title": "Approve A",
+            "data": {
+              "caseId": "AD-2026-004211",
+              "gateId": "case/AD-2026-004211/gate/1",
+              "planVersion": 1,
+              "planSha256": "3f9a1c27b0d4e5f60718293a4b5c6d7e8f9012345678901234567890abcdef12",
+              "nonce": "n-0001",
+              "decision": "Approve",
+              "option": "A",
+              "verb": "autodev.gate.approve.a"
+            }
+          }
+        },
+        {
+          "type": "Action.Execute",
+          "title": "Approve B",
+          "verb": "autodev.gate.approve.b",
+          "data": {
+            "caseId": "AD-2026-004211",
+            "gateId": "case/AD-2026-004211/gate/1",
+            "planVersion": 1,
+            "planSha256": "3f9a1c27b0d4e5f60718293a4b5c6d7e8f9012345678901234567890abcdef12",
+            "nonce": "n-0001",
+            "decision": "Approve",
+            "option": "B"
+          },
+          "fallback": {
+            "type": "Action.Submit",
+            "title": "Approve B",
+            "data": {
+              "caseId": "AD-2026-004211",
+              "gateId": "case/AD-2026-004211/gate/1",
+              "planVersion": 1,
+              "planSha256": "3f9a1c27b0d4e5f60718293a4b5c6d7e8f9012345678901234567890abcdef12",
+              "nonce": "n-0001",
+              "decision": "Approve",
+              "option": "B",
+              "verb": "autodev.gate.approve.b"
+            }
+          }
+        },
+        {
+          "type": "Action.Execute",
+          "title": "Request changes",
+          "verb": "autodev.gate.requestchanges",
+          "data": {
+            "caseId": "AD-2026-004211",
+            "gateId": "case/AD-2026-004211/gate/1",
+            "planVersion": 1,
+            "planSha256": "3f9a1c27b0d4e5f60718293a4b5c6d7e8f9012345678901234567890abcdef12",
+            "nonce": "n-0001",
+            "decision": "RequestChanges"
+          },
+          "fallback": {
+            "type": "Action.Submit",
+            "title": "Request changes",
+            "data": {
+              "caseId": "AD-2026-004211",
+              "gateId": "case/AD-2026-004211/gate/1",
+              "planVersion": 1,
+              "planSha256": "3f9a1c27b0d4e5f60718293a4b5c6d7e8f9012345678901234567890abcdef12",
+              "nonce": "n-0001",
+              "decision": "RequestChanges",
+              "verb": "autodev.gate.requestchanges"
+            }
+          }
+        },
+        {
+          "type": "Action.Execute",
+          "title": "Reject",
+          "verb": "autodev.gate.reject",
+          "data": {
+            "caseId": "AD-2026-004211",
+            "gateId": "case/AD-2026-004211/gate/1",
+            "planVersion": 1,
+            "planSha256": "3f9a1c27b0d4e5f60718293a4b5c6d7e8f9012345678901234567890abcdef12",
+            "nonce": "n-0001",
+            "decision": "Reject"
+          },
+          "fallback": {
+            "type": "Action.Submit",
+            "title": "Reject",
+            "data": {
+              "caseId": "AD-2026-004211",
+              "gateId": "case/AD-2026-004211/gate/1",
+              "planVersion": 1,
+              "planSha256": "3f9a1c27b0d4e5f60718293a4b5c6d7e8f9012345678901234567890abcdef12",
+              "nonce": "n-0001",
+              "decision": "Reject",
+              "verb": "autodev.gate.reject"
+            }
+          },
+          "style": "destructive"
+        },
+        {
+          "type": "Action.OpenUrl",
+          "title": "View plan",
+          "url": "https://autodev.ssi.test/cases/AD-2026-004211/plans/v1"
+        },
+        {
+          "type": "Action.OpenUrl",
+          "title": "Audit trail",
+          "url": "https://autodev.ssi.test/cases/AD-2026-004211"
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "AutoDev \\(AI\\) \\| Case AD-2026-004211 \\| AI-generated.",
+      "wrap": true,
+      "isSubtle": true,
+      "size": "Small"
+    }
+  ]
+}

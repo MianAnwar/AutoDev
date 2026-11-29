@@ -1,0 +1,66 @@
+@page "/parking"
+@attribute [Authorize(Policy = PortalClaims.OperatorsPolicy)]
+@inject ICaseReadModel CaseReadModel
+@inject IOptions<PortalOptions> Options
+
+@* The parking lot (spec Section 10.5): parked cases with their reason, and a Retry re-run (spec Section 4.7). *@
+<PageTitle>Parking lot</PageTitle>
+<h1>Parking lot</h1>
+<ResultMessage Code="@Result" />
+
+@if (_parked.Count == 0)
+{
+    <p>No parked cases.</p>
+}
+else
+{
+    <table>
+        <caption>Parked cases</caption>
+        <thead><tr><th scope="col">Case</th><th scope="col">Reason</th><th scope="col">Was</th><th scope="col">Since (UTC)</th><th scope="col">Re-run</th></tr></thead>
+        <tbody>
+            @foreach (CaseStatus status in _parked)
+            {
+                string id = status.CaseId;
+                <tr>
+                    <td><a href="@($"cases/{id}")">@id</a></td>
+                    <td>@status.ParkReason</td>
+                    <td>@status.PriorState</td>
+                    <td>@status.StateEnteredAt.ToString("u", CultureInfo.InvariantCulture)</td>
+                    <td>
+                        <form method="post" action="/portal/cases/rerun">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="CaseId" value="@id" />
+                            <label for="@($"phase-{id}")">Phase</label>
+                            <select id="@($"phase-{id}")" name="Phase">
+                                @foreach (string phase in Enum.GetNames<PhaseKind>())
+                                {
+                                    <option value="@phase">@phase</option>
+                                }
+                            </select>
+                            <label for="@($"attempt-{id}")">From attempt</label>
+                            <input id="@($"attempt-{id}")" name="FromAttempt" type="number" min="1" value="@Math.Max(1, status.ImplementAttempt)" />
+                            <label for="@($"reason-{id}")">Reason</label>
+                            <select id="@($"reason-{id}")" name="ReasonCode">
+                                @foreach (string reasonCode in ReasonCodes.Rerun)
+                                {
+                                    <option value="@reasonCode">@reasonCode</option>
+                                }
+                            </select>
+                            <button type="submit">Re-run</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<CaseStatus> _parked = [];
+
+    [SupplyParameterFromQuery(Name = "result")]
+    public string? Result { get; set; }
+
+    protected override async Task OnInitializedAsync() =>
+        _parked = await CaseReadModel.ListAsync(Options.Value.Tenant, nameof(CaseStateName.Parked), 500);
+}

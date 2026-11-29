@@ -1,0 +1,66 @@
+{
+  "text": "Budget extension needs approval",
+  "blocks": [
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*Budget extension needs approval*",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "This decision is made in the portal, where an approval sets the new cap.",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "fields": [
+        {
+          "type": "plain_text",
+          "text": "Spend so far: $11.40",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Next step estimate: $3.10",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Requested increment: $5.00",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Current cap: $12.00",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Risk: Medium",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Approvals needed: 1",
+          "emoji": false
+        }
+      ]
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "mrkdwn",
+          "text": "AutoDev (AI) | Case AD-2026-004211 | AI-generated. | <https://autodev.ssi.test/cases/AD-2026-004211/gates/1|Decide in portal> | <https://autodev.ssi.test/cases/AD-2026-004211|Audit trail>",
+          "verbatim": true
+        }
+      ]
+    }
+  ]
+}

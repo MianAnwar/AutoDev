@@ -1,0 +1,88 @@
+@page "/artifacts/{ArtifactId}"
+@rendermode InteractiveServer
+@inject IArtifactStore Artifacts
+@inject CaseAccessGuard Access
+
+@*
+    One artifact by ref (spec Sections 3.1 and 6.3): manifest metadata, but only once CaseAccess allows the artifact's case
+    (security-sensitive cases, review finding SEC-6); content only for clean, non-PHI text artifacts up to 256 KB, and then only
+    through ModelText (encoded plain text). Restricted artifacts are never shown: they are read through PIM.
+*@
+<PageTitle>@ArtifactId</PageTitle>
+<h1>Artifact @ArtifactId</h1>
+
+@if (_denied)
+{
+    <p role="alert">You do not have access to this artifact's case.</p>
+}
+else if (_manifest is null)
+{
+    <p>@(_loaded ? "No such artifact." : "Loading.")</p>
+}
+else
+{
+    <dl>
+        <dt>Type</dt><dd>@_manifest.Type (schema v@(_manifest.SchemaVersion))</dd>
+        <dt>SHA-256</dt><dd class="digest">@_manifest.Sha256</dd>
+        <dt>Case</dt><dd><a href="@($"cases/{_manifest.CaseId}")">@_manifest.CaseId</a>, @_manifest.Phase attempt @_manifest.Attempt</dd>
+        <dt>Producer</dt><dd>@_manifest.Producer.Kind @_manifest.Producer.Name @_manifest.Producer.Version @_manifest.Producer.Model</dd>
+        <dt>Classification</dt><dd>@_manifest.Classification.DataClass, trust @_manifest.Classification.Trust@(_manifest.Classification.Phi ? ", PHI" : "")</dd>
+        <dt>Size</dt><dd>@_manifest.Bytes bytes, @_manifest.MediaType</dd>
+        <dt>Created</dt><dd>@_manifest.CreatedAt.ToString("u", CultureInfo.InvariantCulture)</dd>
+    </dl>
+    <h2>Inputs</h2>
+    <ul>
+        @foreach (var input in _manifest.Inputs)
+        {
+            <li><a href="@($"artifacts/{input.ArtifactId}")">@input.ArtifactId</a> (@input.Type)</li>
+        }
+    </ul>
+    <h2>Content</h2>
+    @if (_content is null)
+    {
+        <p>Not shown here (restricted, PHI, binary or too large).</p>
+    }
+    else
+    {
+        <ModelText Text="@_content" />
+    }
+}
+
+@code {
+    private const long MaxShownBytes = 256 * 1024;
+    private AutoDev.Contracts.Artifacts.ArtifactManifest? _manifest;
+    private string? _content;
+    private bool _loaded;
+    private bool _denied;
+
+    [Parameter]
+    public string ArtifactId { get; set; } = "";
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _content = null;
+        _denied = false;
+        _manifest = ArtifactId.StartsWith("art_", StringComparison.Ordinal) ? await Artifacts.GetManifestAsync(ArtifactId) : null;
+        if (_manifest is not null)
+        {
+            // The artifact's case decides who may see it; the rest of the per-case ACL is the backlog item on CaseAccess.
+            System.Security.Claims.ClaimsPrincipal user = AuthenticationState is null ? new() : (await AuthenticationState).User;
+            if (!(await Access.CheckAsync(user, _manifest.CaseId, "artifact")).Allowed)
+            {
+                _manifest = null;
+                _denied = true;
+            }
+        }
+        if (_manifest is not null && IsShowable(_manifest))
+            _content = System.Text.Encoding.UTF8.GetString(await Artifacts.GetContentAsync(_manifest.ToRef()));
+        _loaded = true;
+    }
+
+    private static bool IsShowable(AutoDev.Contracts.Artifacts.ArtifactManifest manifest) =>
+        !manifest.Classification.Phi && manifest.Bytes <= MaxShownBytes
+        && AutoDev.Contracts.Artifacts.ArtifactTypes.Info(manifest.Type).Container == ArtifactContainer.Clean
+        && (manifest.MediaType.StartsWith("text/", StringComparison.Ordinal) || manifest.MediaType.EndsWith("json", StringComparison.Ordinal));
+}

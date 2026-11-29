@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>AutoDev.Activities.LlmSteps</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AutoDev.Contracts\AutoDev.Contracts.csproj" />
+    <ProjectReference Include="..\AutoDev.Observability\AutoDev.Observability.csproj" />
+    <ProjectReference Include="..\AutoDev.Data\AutoDev.Data.csproj" />
+    <ProjectReference Include="..\AutoDev.Policy\AutoDev.Policy.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Temporalio" />
+    <PackageReference Include="Temporalio.Extensions.Hosting" />
+    <PackageReference Include="Anthropic" />
+    <PackageReference Include="YamlDotNet" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AutoDev.Agents.Tests" />
+  </ItemGroup>
+
+</Project>

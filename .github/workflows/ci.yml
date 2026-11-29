@@ -1,0 +1,182 @@
+# AutoDev CI (spec Sections 4.8, 7.7, 9.1 and 11.6). Every action is pinned to a full commit SHA, with its release in a
+# comment; Dependabot proposes updates (.github/dependabot.yml). The workflow holds no secrets and only reads the repo.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
+jobs:
+  build-test:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        # postgres:17.11, pinned by digest.
+        image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+        env:
+          POSTGRES_PASSWORD: ci-only-throwaway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # A throwaway database in the job's service container; it holds nothing and lives only for this job.
+      AUTODEV_TEST_PG: Host=localhost;Port=5432;Username=postgres;Password=ci-only-throwaway;Database=postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore AutoDev.sln
+      - name: Build (warnings are errors)
+        run: dotnet build AutoDev.sln --no-restore -c Release -p:TreatWarningsAsErrors=true
+      # Pass only dotnet test's own options: anything else is forwarded to the test apps (Microsoft.Testing.Platform).
+      - name: Test (with PostgreSQL)
+        run: dotnet test --solution AutoDev.sln --no-build -c Release --results-directory TestResults --report-xunit-junit
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: TestResults/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  replay:
+    name: Replay gate (golden histories)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # Replays every golden history against this commit's workflow code; a nondeterminism error fails the job (spec 4.8).
+      # Replay against recent production histories runs in autodev-replay-runner inside the VNet (docs/operations.md).
+      - name: Replay
+        run: dotnet test --project tests/AutoDev.Replay.Tests -c Release
+
+  vulnerable-packages:
+    name: Vulnerable packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore AutoDev.sln
+      # Fails on any known-vulnerable package, direct or transitive (NuGet audit warnings are not errors in the build).
+      - name: List vulnerable packages
+        run: |
+          dotnet list AutoDev.sln package --vulnerable --include-transitive --format json > vulnerable.json
+          problems=$(jq '[.problems // [] | .[]] | length' vulnerable.json)
+          hits=$(jq '[.projects[].frameworks[]? | (.topLevelPackages[]?, .transitivePackages[]?) | select((.vulnerabilities // []) | length > 0)] | length' vulnerable.json)
+          if [ "$problems" -ne 0 ] || [ "$hits" -ne 0 ]; then
+            dotnet list AutoDev.sln package --vulnerable --include-transitive
+            echo "::error::$hits vulnerable package reference(s), $problems problem(s)"
+            exit 1
+          fi
+          echo "No vulnerable packages." >> "$GITHUB_STEP_SUMMARY"
+
+  evals:
+    name: Evals bench
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # Deterministic graders and release gates only; the LLM judge stays off in CI (no model credentials here).
+      - name: Run AutoDev-Bench
+        run: dotnet run --project tests/AutoDev.Evals -c Release -- --out eval-out
+      - name: Summary
+        if: always()
+        run: cat eval-out/*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: eval-report
+          path: eval-out/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  manifests-and-docs:
+    name: Manifests, workflow lint and backlog
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      KUBECONFORM_VERSION: v0.7.0
+      KUBECONFORM_SHA256: c31518ddd122663b3f3aa874cfe8178cb0988de944f29c74a0b9260920d115d3
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tools (checksum-verified)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r deploy/tools/requirements.txt
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL -o "$RUNNER_TEMP/kubeconform.tgz" "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  $RUNNER_TEMP/kubeconform.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/kubeconform.tgz" -C "$RUNNER_TEMP/bin" kubeconform
+          curl -sSfL -o "$RUNNER_TEMP/actionlint.tgz" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP/bin" actionlint
+          { echo "$RUNNER_TEMP/bin"; echo "$RUNNER_TEMP/venv/bin"; } >> "$GITHUB_PATH"
+      - name: Lint workflows
+        run: actionlint
+      - name: Static manifest checks
+        run: python deploy/tools/check-manifests.py
+      # Renders each overlay, applies the spec 7.7 policy test (no ANTHROPIC_OPEN_TELEMETRY*, no secrets, hardened pods,
+      # nothing left set-by-overlay), then validates core kinds against the Kubernetes schemas. CRD kinds (KEDA, Cilium,
+      # Secrets Store CSI, cert-manager) are checked by kustomize and check-manifests.py only.
+      - name: Render and validate overlays
+        run: |
+          for overlay in deploy/overlays/*/; do
+            name=$(basename "$overlay")
+            kubectl kustomize "$overlay" > "rendered-$name.yaml"
+            python deploy/tools/check-manifests.py --rendered "rendered-$name.yaml"
+            kubeconform -strict -summary -ignore-missing-schemas "rendered-$name.yaml"
+          done
+      # docs/configuration.md is generated from the options classes; warn when a change forgot to regenerate it.
+      - name: Generated configuration docs are current
+        run: |
+          python docs/tools/make-config.py
+          if ! git diff --quiet -- docs/configuration.md; then
+            echo "::warning file=docs/configuration.md::stale: run python3 docs/tools/make-config.py and commit the result"
+          fi
+      - name: Backlog summary
+        run: python docs/tools/make-backlog.py --summary >> "$GITHUB_STEP_SUMMARY"

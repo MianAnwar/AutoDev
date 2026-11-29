@@ -1,0 +1,225 @@
+# autodev-approval-signer: Re-verifies every raw click or portal ID token, resolves the Entra object ID and live groups, and mints 5-minute
+# ES256 VerifiedActor tokens. The only identity that may use the Managed HSM signing key (spec 3.1, 4.6, 8.5).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: autodev-approval-signer
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-approval-signer
+    app.kubernetes.io/component: edge
+  annotations:
+    azure.workload.identity/client-id: set-by-overlay
+automountServiceAccountToken: false
+---
+# Plain-setting secrets only; every other secret is read from Key Vault by URI at run time. Synced to the autodev-approval-signer-kv
+# Secret while a pod mounts the volume, and read into the environment with envFrom.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: autodev-approval-signer
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-approval-signer
+    app.kubernetes.io/component: edge
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: set-by-overlay
+    keyvaultName: set-by-overlay
+    tenantId: set-by-overlay
+    objects: |
+      array:
+        - |
+          objectName: slack-signing-secret
+          objectType: secret
+        - |
+          objectName: slack-bot-token
+          objectType: secret
+        - |
+          objectName: approval-signer-actor-hash-key
+          objectType: secret
+  secretObjects:
+    - secretName: autodev-approval-signer-kv
+      type: Opaque
+      data:
+        - key: AutoDev__Slack__SigningSecret
+          objectName: slack-signing-secret
+        - key: AutoDev__Slack__BotToken
+          objectName: slack-bot-token
+        - key: AutoDev__ApprovalSigner__ActorHashKey
+          objectName: approval-signer-actor-hash-key
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autodev-approval-signer
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-approval-signer
+    app.kubernetes.io/component: edge
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-approval-signer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autodev-approval-signer
+        app.kubernetes.io/component: edge
+        azure.workload.identity/use: "true"
+        autodev.io/data: "true"
+        autodev.io/keyvault: "true"
+    spec:
+      serviceAccountName: autodev-approval-signer
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: autodev/approval-signer
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: autodev-common
+            - configMapRef:
+                name: autodev-approval-signer-config
+            - secretRef:
+                name: autodev-approval-signer-kv
+          env:
+            - name: BUILD_ID
+              value: "set-by-overlay"
+            - name: AutoDev__Data__ConnectionString
+              value: "Host=$(AUTODEV_PG_HOST);Database=autodev;Username=autodev-approval-signer;SSL Mode=VerifyFull"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: autodev-approval-signer
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: autodev-approval-signer
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-approval-signer
+    app.kubernetes.io/component: edge
+spec:
+  selector:
+    app.kubernetes.io/name: autodev-approval-signer
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-approval-signer
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-approval-signer
+    app.kubernetes.io/component: edge
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-approval-signer
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-ingress
+      ports:
+        - port: 8080
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-portal
+      ports:
+        - port: 8080
+          protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodev-approval-signer-egress
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-approval-signer
+    app.kubernetes.io/component: edge
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-approval-signer
+  egress:
+    - toFQDNs:
+        - matchName: slack.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: graph.microsoft.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: login.botframework.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toFQDNs:
+        - matchPattern: "*.managedhsm.azure.net"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

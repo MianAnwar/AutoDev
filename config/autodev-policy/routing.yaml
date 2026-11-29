@@ -1,0 +1,43 @@
+# Eligibility and owners (spec Sections 2.3 row 9, 9.1 and 9.2). Deny by default: a repo that is not listed here, or
+# not allowlisted, is out of scope. The base branch comes only from this catalog, never from the report.
+divestedLobs: [LEGACY]            # locum tenens moved to divested acquirer org; LEGACY repos are never allowlisted
+allowedLobs: [ALPHA, BETA, GAMMA, DELTA, EPSILON, ZETA]
+supportedKinds: [Bug, Feature]  # questions and other requests close early, before any agent spend
+securityKeywords: [vulnerability, bypass, exploit, CVE, XSS, injection]
+appSecChannel: { platform: Slack, workspace: T0SSI, channel: C0APPSEC }
+shadowChannel: { platform: Slack, workspace: T0SSI, channel: C0AUTODEVSHADOW }
+# Section 8.6: AutoDev pushes only to a per-repo fork in this bot organization (ssi-autodev/{repo}) and opens
+# cross-repo draft PRs. A repo may override it with its own forkOwner; it must never be the repo's own organization.
+forkOwner: ssi-autodev
+repos:
+  - repo: ssi/timekeeping-api
+    allowlisted: true
+    tenant: ssi-core
+    baseBranch: main
+    team: timekeeping
+    components: [timekeeping, timesheets, shift-approvals]
+    lobs: [ALPHA, BETA, GAMMA]
+    jiraProject: TK
+    caseOwnerOid: 00000000-0000-0000-0000-0000000000c0
+    triageOwnerOid: 00000000-0000-0000-0000-0000000000c1
+    owningTeamPointer: "#team-timekeeping"
+    onboardedAt: 2026-06-01
+  - repo: ssi/credentialing-service
+    allowlisted: true
+    tenant: ssi-core
+    baseBranch: main
+    team: credentialing
+    components: [credentialing, license-verification]
+    lobs: [ALPHA, BETA]
+    jiraProject: CRED
+    caseOwnerOid: 00000000-0000-0000-0000-0000000000d0
+    triageOwnerOid: 00000000-0000-0000-0000-0000000000d1
+    owningTeamPointer: "#team-credentialing"
+    onboardedAt: 2026-11-20      # still in its first two weeks: L0 observe
+  - repo: ssi/locums-scheduler
+    allowlisted: false           # divested with LEGACY; listed only to point requesters at the new owner
+    tenant: ssi-core
+    team: divested
+    components: [locums]
+    lobs: [LEGACY]
+    owningTeamPointer: "divested acquirer org service desk"

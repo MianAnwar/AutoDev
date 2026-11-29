@@ -1,0 +1,167 @@
+@page "/cases/{CaseId}/gates/{GateNumber:int}"
+@inject IEdgeWorkflowClient Temporal
+@inject PortalCommands Commands
+
+@*
+    One gate (spec Sections 4.6, 8.4, 8.5 and 10.10), rendered statically. A decision is two steps: choosing a button only opens
+    the confirm step, which shows the plan digest; the confirm form posts to /portal/gates/decide with an antiforgery token. There
+    is no default button. What the confirm step asks for comes from the gate (GateView): step-up sign-in and a written reason when
+    the gate requires step-up, the plan option, the overlap and quarantine acknowledgements, and the new cap of a budget extension.
+*@
+<PageTitle>Gate @GateNumber of @CaseId</PageTitle>
+<h1>Gate @GateNumber of @CaseId</h1>
+<ResultMessage Code="@Result" />
+
+@if (_gate is null)
+{
+    <p>@_problem</p>
+}
+else
+{
+    <dl>
+        <dt>Kind</dt><dd>@_gate.Kind</dd>
+        <dt>Status</dt><dd>@_gate.Status</dd>
+        <dt>Plan</dt><dd>v@(_gate.PlanVersion)</dd>
+        <dt>Plan digest (SHA-256)</dt><dd class="digest">@_gate.PlanSha256</dd>
+        <dt>Opened (UTC)</dt><dd>@_gate.OpenedAt.ToString("u", CultureInfo.InvariantCulture)</dd>
+        <dt>Decisions so far</dt><dd>@_gate.DecisionCount</dd>
+        <dt>Risk tier</dt><dd>@_tier</dd>
+        <dt>Step-up</dt><dd>@(_stepUp ? "Required: step-up sign-in and a written reason" : "Not required")</dd>
+    </dl>
+
+    @if (_gate.Kind == GateKind.BudgetExtension)
+    {
+        <h2>Budget</h2>
+        @if (_gate.Budget is { } budget)
+        {
+            <dl>
+                <dt>Spent (USD)</dt><dd>@Usd(budget.SpentUsd)</dd>
+                <dt>Next step estimate (USD)</dt><dd>@Usd(budget.NextStepEstimateUsd)</dd>
+                <dt>Requested increment (USD)</dt><dd>@Usd(budget.RequestedIncrementUsd)</dd>
+                <dt>Current cap (USD)</dt><dd>@Usd(budget.CurrentCapUsd)</dd>
+                <dt>Tier cap (USD)</dt><dd>@Usd(budget.TierCapUsd); above @Usd(2 * budget.TierCapUsd) the EM must approve</dd>
+            </dl>
+        }
+        else
+        {
+            <p>The budget details are not available, so this gate cannot be approved here.</p>
+        }
+    }
+
+    @if (_gate.Status == GateStatus.Open && _confirm is { } decision)
+    {
+        <h2>Confirm: @decision</h2>
+        <p>You are about to record <strong>@decision</strong> for plan v@(_gate.PlanVersion) with digest</p>
+        <p class="digest">@_gate.PlanSha256</p>
+        <form method="post" action="/portal/gates/decide">
+            <AntiforgeryToken />
+            <input type="hidden" name="CaseId" value="@CaseId" />
+            <input type="hidden" name="GateNumber" value="@GateNumber" />
+            <input type="hidden" name="Nonce" value="@_gate.Nonce" />
+            <input type="hidden" name="PlanVersion" value="@_gate.PlanVersion" />
+            <input type="hidden" name="PlanSha256" value="@_gate.PlanSha256" />
+            <input type="hidden" name="Decision" value="@decision" />
+            @if (VerifiedActorToken.RequiresOption(_gate.Kind, decision))
+            {
+                <label for="option">Plan option</label>
+                <select id="option" name="Option" required>
+                    <option value="">Choose an option</option>
+                    @foreach (string planOption in PlanOptions.All)
+                    {
+                        <option value="@planOption">@planOption</option>
+                    }
+                </select>
+            }
+            @if (decision == DecisionKind.Approve && _gate.OverlapAcknowledgementRequired)
+            {
+                <p>
+                    <input type="checkbox" id="overlap-ack" name="OverlapAcknowledged" value="true" required />
+                    <label for="overlap-ack">I acknowledge that other work overlaps the paths of this plan.</label>
+                </p>
+            }
+            @if (decision == DecisionKind.Approve && _gate.QuarantineAcknowledgementRequired)
+            {
+                <p>
+                    <input type="checkbox" id="quarantine-ack" name="QuarantineAcknowledged" value="true" required />
+                    <label for="quarantine-ack">I acknowledge that text was quarantined from the request and kept from the agents.</label>
+                </p>
+            }
+            @if (decision == DecisionKind.Approve && _gate.Kind == GateKind.BudgetExtension && _gate.Budget is { } cap)
+            {
+                <label for="new-cap">New case cap (USD, above @Usd(cap.CurrentCapUsd))</label>
+                <input type="number" id="new-cap" name="NewCapUsd" step="0.01" min="@Usd(cap.CurrentCapUsd + 0.01m)"
+                       value="@Usd(cap.CurrentCapUsd + cap.RequestedIncrementUsd)" required />
+            }
+            <label for="reason">Reason@(_stepUp ? " (required)" : " (optional)")</label>
+            <textarea id="reason" name="Reason" rows="4" cols="60" maxlength="2000" required="@_stepUp"></textarea>
+            <button type="submit">Confirm @decision</button>
+        </form>
+        <p><a href="@GateRoutes.Page(CaseId, GateNumber)">Cancel</a></p>
+    }
+    else if (_gate.Status == GateStatus.Open)
+    {
+        <h2>Decide</h2>
+        <ul>
+            @foreach (DecisionKind option in DecisionsFor(_gate.Kind))
+            {
+                <li><a href="@($"{GateRoutes.Page(CaseId, GateNumber)}?decision={option}")">@option</a></li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    private GateView? _gate;
+    private RiskTier? _tier;
+    private bool _stepUp;
+    private DecisionKind? _confirm;
+    private string _problem = "Loading.";
+
+    [Parameter]
+    public string CaseId { get; set; } = "";
+
+    [Parameter]
+    public int GateNumber { get; set; }
+
+    [SupplyParameterFromQuery(Name = "decision")]
+    public string? Decision { get; set; }
+
+    [SupplyParameterFromQuery(Name = "result")]
+    public string? Result { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Identifiers.IsCaseId(CaseId) || GateNumber < 1)
+        {
+            _problem = "Not a gate.";
+            return;
+        }
+        CaseStatus status;
+        try
+        {
+            _gate = await Temporal.GetGateAsync(WorkflowIds.Gate(CaseId, GateNumber));
+            status = await Temporal.GetStatusAsync(CaseId);
+        }
+        catch (Exception e) when (e is Temporalio.Exceptions.RpcException or Temporalio.Exceptions.WorkflowQueryFailedException)
+        {
+            _gate = null;
+            _problem = "The gate is closed or the case workflow did not answer.";
+            return;
+        }
+        _tier = status.Tier;
+        _stepUp = Commands.StepUpContext(_gate, status) is not null;
+        if (Enum.TryParse(Decision, out DecisionKind chosen) && DecisionsFor(_gate.Kind).Contains(chosen)) _confirm = chosen;
+    }
+
+    private static string Usd(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
+
+    /// <summary>The buttons of each gate kind (spec Sections 2.3 and 4.4); clarifications are answered in the thread.</summary>
+    private static IReadOnlyList<DecisionKind> DecisionsFor(GateKind kind) => kind switch
+    {
+        GateKind.PlanApproval => [DecisionKind.Approve, DecisionKind.RequestChanges, DecisionKind.Reject, DecisionKind.DeclineImplementation],
+        GateKind.ScopeChange or GateKind.BudgetExtension => [DecisionKind.Approve, DecisionKind.Reject],
+        GateKind.DuplicateConfirmation => [DecisionKind.ConfirmDuplicate, DecisionKind.NotDuplicate],
+        GateKind.Escalation => [DecisionKind.GrantAttempts, DecisionKind.RerunInvestigation, DecisionKind.Replan, DecisionKind.TakeOver, DecisionKind.Close],
+        _ => [],
+    };
+}

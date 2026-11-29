@@ -1,0 +1,22 @@
+# Kata VM isolation for sandbox pods (spec Sections 3.1, 3.2 Z4 and 9.1; AKS Pod Sandboxing).
+# AKS creates this RuntimeClass when a node pool uses --workload-runtime KataVmIsolation; apply this manifest only where
+# the platform does not, and keep the name in step with AutoDev:Sandbox:RuntimeClassName.
+# VERIFY(spec §10.1): handler name and per-pod overhead on the target AKS version (the spec budgets a flat 600Mi per pod).
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: kata-vm-isolation
+  labels:
+    app.kubernetes.io/part-of: autodev
+handler: kata
+overhead:
+  podFixed:
+    memory: 600Mi
+    cpu: 250m
+scheduling:
+  nodeSelector:
+    autodev.io/pool: sandbox
+  tolerations:
+    - key: autodev.io/sandbox
+      operator: Exists
+      effect: NoSchedule

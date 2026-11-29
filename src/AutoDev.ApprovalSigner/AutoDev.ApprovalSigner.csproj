@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UserSecretsId>autodev-autodev-approvalsigner</UserSecretsId>
+    <RootNamespace>AutoDev.ApprovalSigner</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AutoDev.Contracts\AutoDev.Contracts.csproj" />
+    <ProjectReference Include="..\AutoDev.Observability\AutoDev.Observability.csproj" />
+    <ProjectReference Include="..\AutoDev.Data\AutoDev.Data.csproj" />
+    <ProjectReference Include="..\AutoDev.Edge.Security\AutoDev.Edge.Security.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Caller authentication (managed-identity tokens). -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+  </ItemGroup>
+
+</Project>

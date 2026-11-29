@@ -1,0 +1,42 @@
+{
+  "$comment": "Input schema of the terminal tool submit_repro (spec Section 5.3). Strict tool schema; limits checked in code. testNames are fully qualified test method names (Namespace.Class.Method); ConfirmRepro filters on them.",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "reproduced",
+        "not_reproduced",
+        "incomplete",
+        "injection_suspected"
+      ]
+    },
+    "testPath": {
+      "type": "string"
+    },
+    "testNames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "filter": {
+      "type": "string"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "handoffNotes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "testPath",
+    "testNames",
+    "filter",
+    "notes",
+    "handoffNotes"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,162 @@
+# autodev-orchestrator: Workflow worker for autodev.orchestration (CaseWorkflow, HumanGateWorkflow, RepoCoordinatorWorkflow), Worker Deployment
+# autodev-orchestrator. Ships rarely, behind the replay gate (spec 4.8). No I/O beyond Temporal.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: autodev-orchestrator
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-orchestrator
+    app.kubernetes.io/component: workflows
+  annotations:
+    azure.workload.identity/client-id: set-by-overlay
+automountServiceAccountToken: false
+---
+# Plain-setting secrets only; every other secret is read from Key Vault by URI at run time. Synced to the autodev-orchestrator-kv
+# Secret while a pod mounts the volume, and read into the environment with envFrom.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: autodev-orchestrator
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-orchestrator
+    app.kubernetes.io/component: workflows
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: set-by-overlay
+    keyvaultName: set-by-overlay
+    tenantId: set-by-overlay
+    objects: |
+      array:
+        - |
+          objectName: temporal-api-key
+          objectType: secret
+        - |
+          objectName: temporal-payload-key-k1
+          objectType: secret
+  secretObjects:
+    - secretName: autodev-orchestrator-kv
+      type: Opaque
+      data:
+        - key: AutoDev__Temporal__ApiKey
+          objectName: temporal-api-key
+        - key: AutoDev__Temporal__PayloadKeys__k1
+          objectName: temporal-payload-key-k1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autodev-orchestrator
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-orchestrator
+    app.kubernetes.io/component: workflows
+spec:
+  # Replicas are owned by the autoscaler below.
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-orchestrator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autodev-orchestrator
+        app.kubernetes.io/component: workflows
+        azure.workload.identity/use: "true"
+        autodev.io/temporal: "true"
+    spec:
+      serviceAccountName: autodev-orchestrator
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: autodev/orchestrator
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: autodev-common
+            - configMapRef:
+                name: autodev-orchestrator-config
+            - secretRef:
+                name: autodev-orchestrator-kv
+          env:
+            - name: BUILD_ID
+              value: "set-by-overlay"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: autodev-orchestrator
+---
+# Spec 10.1: KEDA temporal scaler on the workflow backlog of autodev.orchestration, target 20, 2 to 6 replicas.
+# The endpoint and API key come from the target container's environment; the overlay sets the namespace and build ID.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: autodev-orchestrator
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-orchestrator
+    app.kubernetes.io/component: workflows
+spec:
+  scaleTargetRef:
+    name: autodev-orchestrator
+  minReplicaCount: 2
+  maxReplicaCount: 6
+  triggers:
+    - type: temporal
+      metadata:
+        endpointFromEnv: AutoDev__Temporal__Host
+        apiKeyFromEnv: AutoDev__Temporal__ApiKey
+        namespace: set-by-overlay
+        taskQueue: autodev.orchestration
+        queueTypes: workflow
+        targetQueueSize: "20"
+        workerDeploymentName: autodev-orchestrator
+        workerDeploymentBuildId: set-by-overlay
+        includeRunningWorkflowCount: "true"

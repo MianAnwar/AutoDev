@@ -1,0 +1,173 @@
+# autodev-replay-runner: The CI replay gate's in-VNet service (spec 4.8, 11.6): replays recent production histories against the bundled workflow
+# assembly and answers only pass or fail plus history IDs. Read-only namespace key; no internet egress.
+# TODO(spec §4.8): it does not authenticate callers yet, so only the CI runner namespace may reach it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: autodev-replay-runner
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-replay-runner
+    app.kubernetes.io/component: operator
+  annotations:
+    azure.workload.identity/client-id: set-by-overlay
+automountServiceAccountToken: false
+---
+# Plain-setting secrets only; every other secret is read from Key Vault by URI at run time. Synced to the autodev-replay-runner-kv
+# Secret while a pod mounts the volume, and read into the environment with envFrom.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: autodev-replay-runner
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-replay-runner
+    app.kubernetes.io/component: operator
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: set-by-overlay
+    keyvaultName: set-by-overlay
+    tenantId: set-by-overlay
+    objects: |
+      array:
+        - |
+          objectName: temporal-replay-api-key
+          objectType: secret
+        - |
+          objectName: temporal-payload-key-k1
+          objectType: secret
+  secretObjects:
+    - secretName: autodev-replay-runner-kv
+      type: Opaque
+      data:
+        - key: AutoDev__Replay__Temporal__ApiKey
+          objectName: temporal-replay-api-key
+        - key: AutoDev__Replay__Temporal__PayloadKeys__k1
+          objectName: temporal-payload-key-k1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autodev-replay-runner
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-replay-runner
+    app.kubernetes.io/component: operator
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-replay-runner
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autodev-replay-runner
+        app.kubernetes.io/component: operator
+        azure.workload.identity/use: "true"
+        autodev.io/temporal: "true"
+    spec:
+      serviceAccountName: autodev-replay-runner
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: autodev/replay-runner
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: autodev-common
+            - configMapRef:
+                name: autodev-replay-runner-config
+            - secretRef:
+                name: autodev-replay-runner-kv
+          env:
+            - name: BUILD_ID
+              value: "set-by-overlay"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: autodev-replay-runner
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: autodev-replay-runner
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-replay-runner
+    app.kubernetes.io/component: operator
+spec:
+  selector:
+    app.kubernetes.io/name: autodev-replay-runner
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-replay-runner
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-replay-runner
+    app.kubernetes.io/component: operator
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-replay-runner
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              autodev.io/ci-runners: "true"
+      ports:
+        - port: 8080
+          protocol: TCP

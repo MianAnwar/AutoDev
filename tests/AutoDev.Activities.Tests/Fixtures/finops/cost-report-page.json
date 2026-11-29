@@ -1,0 +1,1 @@
+{"data":[{"starting_at":"2026-11-03T00:00:00Z","ending_at":"2026-11-04T00:00:00Z","results":[{"currency":"USD","amount":"12345","workspace_id":"wrkspc_test","description":"Claude Opus 5.5 usage"},{"currency":"USD","amount":"678","workspace_id":"wrkspc_test","description":"Web search"}]}],"has_more":false,"next_page":null}

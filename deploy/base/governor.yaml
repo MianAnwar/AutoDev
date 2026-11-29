@@ -1,0 +1,234 @@
+# autodev-governor: The separate Governor GitHub App: posts the required check autodev/governance and reconciles open PRs every 10 min
+# (spec 3.1, 8.4, 8.10). At least 3 replicas across zones (spec 8.4 "Governor availability").
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: autodev-governor
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-governor
+    app.kubernetes.io/component: edge
+  annotations:
+    azure.workload.identity/client-id: set-by-overlay
+automountServiceAccountToken: false
+---
+# Plain-setting secrets only; every other secret is read from Key Vault by URI at run time. Synced to the autodev-governor-kv
+# Secret while a pod mounts the volume, and read into the environment with envFrom.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: autodev-governor
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-governor
+    app.kubernetes.io/component: edge
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: set-by-overlay
+    keyvaultName: set-by-overlay
+    tenantId: set-by-overlay
+    objects: |
+      array:
+        - |
+          objectName: governor-webhook-secret
+          objectType: secret
+  secretObjects:
+    - secretName: autodev-governor-kv
+      type: Opaque
+      data:
+        - key: AutoDev__Governor__WebhookSecret
+          objectName: governor-webhook-secret
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autodev-governor
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-governor
+    app.kubernetes.io/component: edge
+spec:
+  # Replicas are owned by the autoscaler below.
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-governor
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autodev-governor
+        app.kubernetes.io/component: edge
+        azure.workload.identity/use: "true"
+        autodev.io/keyvault: "true"
+    spec:
+      serviceAccountName: autodev-governor
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-governor
+      containers:
+        - name: app
+          image: autodev/governor
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: autodev-common
+            - configMapRef:
+                name: autodev-governor-config
+            - secretRef:
+                name: autodev-governor-kv
+          env:
+            - name: BUILD_ID
+              value: "set-by-overlay"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              cpu: "500m"
+              memory: 384Mi
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: autodev-governor
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: autodev-governor
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-governor
+    app.kubernetes.io/component: edge
+spec:
+  selector:
+    app.kubernetes.io/name: autodev-governor
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-governor
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-governor
+    app.kubernetes.io/component: edge
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-governor
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: app-routing-system
+      ports:
+        - port: 8080
+          protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodev-governor-egress
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-governor
+    app.kubernetes.io/component: edge
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-governor
+  egress:
+    - toFQDNs:
+        - matchName: api.github.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# Spec 10.1: HPA on check-run backlog, 3 to 6 replicas.
+# TODO(spec §10.1): add the check-run backlog signal once a custom-metrics adapter exposes it; CPU is the only signal wired.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: autodev-governor
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-governor
+    app.kubernetes.io/component: edge
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: autodev-governor
+  minReplicas: 3
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+# Spec 10.1 and 8.4: autodev-governor runs multi-zone with at least 3 replicas; keep 2 up during voluntary disruptions.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: autodev-governor
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-governor
+    app.kubernetes.io/component: edge
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-governor

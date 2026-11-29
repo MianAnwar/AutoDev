@@ -1,0 +1,132 @@
+{
+  "$comment": "Output schema of step solution-planner (spec Section 5.2). Closed objects; length and range rules are checked in code.",
+  "type": "object",
+  "properties": {
+    "planVersion": {
+      "type": "integer"
+    },
+    "recommended": {
+      "type": "string",
+      "enum": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "scopePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "newFiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedTestChanges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "test": {
+                  "type": "string"
+                },
+                "oldExpected": {
+                  "type": "string"
+                },
+                "newExpected": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "test",
+                "oldExpected",
+                "newExpected",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "contractChanges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "estimatedLines": {
+            "type": "integer"
+          },
+          "newDependencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rollback": {
+            "type": "string"
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "scopePaths",
+          "newFiles",
+          "steps",
+          "tests",
+          "expectedTestChanges",
+          "contractChanges",
+          "estimatedLines",
+          "newDependencies",
+          "rollback",
+          "risks"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "planVersion",
+    "recommended",
+    "options"
+  ],
+  "additionalProperties": false
+}

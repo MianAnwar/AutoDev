@@ -1,0 +1,17 @@
+{
+  "$comment": "Output schema of step pr-narrator (spec Section 5.2). Closed objects; length and range rules are checked in code.",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "body": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "body"
+  ],
+  "additionalProperties": false
+}

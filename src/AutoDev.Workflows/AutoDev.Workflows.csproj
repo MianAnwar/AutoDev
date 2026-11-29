@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>AutoDev.Workflows</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AutoDev.Contracts\AutoDev.Contracts.csproj" />
+    <!-- LogEvents only: workflow code logs through Workflow.Logger with source-generated messages. -->
+    <ProjectReference Include="..\AutoDev.Observability\AutoDev.Observability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Temporalio" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <!-- Hosting/ only: worker wiring shared by Hosts.Orchestrator and Hosts.Phases; workflow code never uses these. -->
+    <PackageReference Include="Temporalio.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="TemporalCommunity.Extensions.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

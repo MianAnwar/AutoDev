@@ -1,0 +1,232 @@
+# autodev-llm-gateway: The only holder of the Claude inference keys: feature allowlist, priority lanes, token buckets, budget admission and the
+# K3 deny-all (spec 3.1, 10.3). Reads one API key per workspace from Key Vault.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: autodev-llm-gateway
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-llm-gateway
+    app.kubernetes.io/component: gateway
+  annotations:
+    azure.workload.identity/client-id: set-by-overlay
+automountServiceAccountToken: false
+---
+# Plain-setting secrets only; every other secret is read from Key Vault by URI at run time. Synced to the autodev-llm-gateway-kv
+# Secret while a pod mounts the volume, and read into the environment with envFrom.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: autodev-llm-gateway
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-llm-gateway
+    app.kubernetes.io/component: gateway
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: set-by-overlay
+    keyvaultName: set-by-overlay
+    tenantId: set-by-overlay
+    objects: |
+      array:
+        - |
+          objectName: llm-gateway-redis-connection
+          objectType: secret
+  secretObjects:
+    - secretName: autodev-llm-gateway-kv
+      type: Opaque
+      data:
+        - key: AutoDev__LlmGateway__RedisConnectionString
+          objectName: llm-gateway-redis-connection
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autodev-llm-gateway
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-llm-gateway
+    app.kubernetes.io/component: gateway
+spec:
+  # Replicas are owned by the autoscaler below.
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-llm-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autodev-llm-gateway
+        app.kubernetes.io/component: gateway
+        azure.workload.identity/use: "true"
+        autodev.io/keyvault: "true"
+    spec:
+      serviceAccountName: autodev-llm-gateway
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: autodev/llm-gateway
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: autodev-common
+            - configMapRef:
+                name: autodev-llm-gateway-config
+            - secretRef:
+                name: autodev-llm-gateway-kv
+          env:
+            - name: BUILD_ID
+              value: "set-by-overlay"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 512Mi
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: autodev-llm-gateway
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: autodev-llm-gateway
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-llm-gateway
+    app.kubernetes.io/component: gateway
+spec:
+  selector:
+    app.kubernetes.io/name: autodev-llm-gateway
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-llm-gateway
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-llm-gateway
+    app.kubernetes.io/component: gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-llm-gateway
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-llm-steps
+      ports:
+        - port: 8080
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-agent-runner-explore
+      ports:
+        - port: 8080
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-agent-runner-implement
+      ports:
+        - port: 8080
+          protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodev-llm-gateway-egress
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-llm-gateway
+    app.kubernetes.io/component: gateway
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-llm-gateway
+  egress:
+    - toFQDNs:
+        - matchName: api.anthropic.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toFQDNs:
+        - matchPattern: "*.redis.cache.windows.net"
+      toPorts:
+        - ports:
+            - port: "6380"
+              protocol: TCP
+---
+# Spec 10.1: HPA on RPS, 3 to 10 replicas.
+# TODO(spec §10.1): add the RPS signal once a custom-metrics adapter exposes it; CPU is the only signal wired.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: autodev-llm-gateway
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-llm-gateway
+    app.kubernetes.io/component: gateway
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: autodev-llm-gateway
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

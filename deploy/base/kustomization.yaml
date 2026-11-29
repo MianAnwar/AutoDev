@@ -1,0 +1,104 @@
+# AutoDev on AKS: every deployment of spec Section 3.1 except the sandbox pods, which deploy/sandbox describes and the
+# sandbox controller creates (spec Sections 3.1, 3.2 and 10.1). Overlays (../overlays/dev, ../overlays/prod) fill in
+# every value marked set-by-overlay through ../components/environment. Nothing here is a secret.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: autodev
+    includeSelectors: false
+    includeTemplates: true
+
+resources:
+  - platform.yaml
+  - otel-collector.yaml
+  - agent-runner-explore.yaml
+  - agent-runner-implement.yaml
+  - approval-signer.yaml
+  - codec-server.yaml
+  - dispatcher.yaml
+  - finops.yaml
+  - github-proxy.yaml
+  - github-writer.yaml
+  - governor.yaml
+  - ingress.yaml
+  - integrations.yaml
+  - llm-gateway.yaml
+  - llm-steps.yaml
+  - orchestrator.yaml
+  - phases.yaml
+  - portal.yaml
+  - replay-runner.yaml
+  - sandbox-controller.yaml
+  - verify-runner.yaml
+
+# Non-secret settings, read with envFrom. Each deployment gets autodev-common plus its own map, so a worker never
+# receives another pool's settings (Hosts.Workers' RoleSettingsGuard refuses to start if it does).
+configMapGenerator:
+  - name: autodev-common
+    namespace: autodev
+    envs: [config/common.env]
+  - name: agent-runner-explore-config
+    namespace: autodev
+    envs: [config/agent-runner-explore.env]
+  - name: agent-runner-implement-config
+    namespace: autodev
+    envs: [config/agent-runner-implement.env]
+  - name: autodev-approval-signer-config
+    namespace: autodev
+    envs: [config/approval-signer.env]
+  - name: autodev-codec-server-config
+    namespace: autodev
+    envs: [config/codec-server.env]
+  - name: autodev-dispatcher-config
+    namespace: autodev
+    envs: [config/dispatcher.env]
+  - name: autodev-finops-config
+    namespace: autodev
+    envs: [config/finops.env]
+  - name: autodev-github-proxy-config
+    namespace: autodev
+    envs: [config/github-proxy.env]
+  - name: autodev-github-writer-config
+    namespace: autodev
+    envs: [config/github-writer.env]
+  - name: autodev-governor-config
+    namespace: autodev
+    envs: [config/governor.env]
+  - name: autodev-ingress-config
+    namespace: autodev
+    envs: [config/ingress.env]
+  - name: autodev-integrations-config
+    namespace: autodev
+    envs: [config/integrations.env]
+  - name: autodev-llm-gateway-config
+    namespace: autodev
+    envs: [config/llm-gateway.env]
+  - name: autodev-llm-steps-config
+    namespace: autodev
+    envs: [config/llm-steps.env]
+  - name: autodev-orchestrator-config
+    namespace: autodev
+    envs: [config/orchestrator.env]
+  - name: autodev-phases-config
+    namespace: autodev
+    envs: [config/phases.env]
+  - name: autodev-portal-config
+    namespace: autodev
+    envs: [config/portal.env]
+  - name: autodev-replay-runner-config
+    namespace: autodev
+    envs: [config/replay-runner.env]
+  - name: sandbox-controller-config
+    namespace: autodev
+    envs: [config/sandbox-controller.env]
+  - name: verify-runner-config
+    namespace: autodev
+    envs: [config/verify-runner.env]
+  - name: autodev-sandbox-settings
+    namespace: autodev
+    files: [appsettings.Production.json=config/sandbox-settings.json]
+  - name: autodev-otel-collector-config
+    namespace: autodev
+    files: [config.yaml=config/otel-collector.yaml]

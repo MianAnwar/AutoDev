@@ -1,0 +1,111 @@
+{
+  "text": "Plan v1 ready for approval | sha256:3f9a1c27",
+  "blocks": [
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*Plan v1 ready for approval | sha256:3f9a1c27*",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "Option A (recommended): Roll the end to the next local day  see . 1 files in scope, about 45 lines, 4 tests.",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "Option B: Revert PR #1412 [click](https[:]//evil.example) ＠here. 1 files in scope, about 30 lines, 1 tests.",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "fields": [
+        {
+          "type": "plain_text",
+          "text": "Estimated cost: $3.90",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Files in scope: src/Timekeeping.Domain/Shifts/ShiftWindow.cs, tests/Timekeeping.Domain.Tests/ShiftWindowTests.cs",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Risk: Medium",
+          "emoji": false
+        },
+        {
+          "type": "plain_text",
+          "text": "Approvals needed: 1",
+          "emoji": false
+        }
+      ]
+    },
+    {
+      "type": "actions",
+      "block_id": "autodev_actions",
+      "elements": [
+        {
+          "type": "button",
+          "action_id": "autodev.gate.approve.a",
+          "text": {
+            "type": "plain_text",
+            "text": "Approve A",
+            "emoji": false
+          },
+          "value": "{\"caseId\":\"AD-2026-004211\",\"gateId\":\"case/AD-2026-004211/gate/1\",\"planVersion\":1,\"planSha256\":\"3f9a1c27b0d4e5f60718293a4b5c6d7e8f9012345678901234567890abcdef12\",\"nonce\":\"n-0001\",\"decision\":\"Approve\",\"option\":\"A\"}"
+        },
+        {
+          "type": "button",
+          "action_id": "autodev.gate.approve.b",
+          "text": {
+            "type": "plain_text",
+            "text": "Approve B",
+            "emoji": false
+          },
+          "value": "{\"caseId\":\"AD-2026-004211\",\"gateId\":\"case/AD-2026-004211/gate/1\",\"planVersion\":1,\"planSha256\":\"3f9a1c27b0d4e5f60718293a4b5c6d7e8f9012345678901234567890abcdef12\",\"nonce\":\"n-0001\",\"decision\":\"Approve\",\"option\":\"B\"}"
+        },
+        {
+          "type": "button",
+          "action_id": "autodev.gate.requestchanges",
+          "text": {
+            "type": "plain_text",
+            "text": "Request changes",
+            "emoji": false
+          },
+          "value": "{\"caseId\":\"AD-2026-004211\",\"gateId\":\"case/AD-2026-004211/gate/1\",\"planVersion\":1,\"planSha256\":\"3f9a1c27b0d4e5f60718293a4b5c6d7e8f9012345678901234567890abcdef12\",\"nonce\":\"n-0001\",\"decision\":\"RequestChanges\"}"
+        },
+        {
+          "type": "button",
+          "action_id": "autodev.gate.reject",
+          "text": {
+            "type": "plain_text",
+            "text": "Reject",
+            "emoji": false
+          },
+          "value": "{\"caseId\":\"AD-2026-004211\",\"gateId\":\"case/AD-2026-004211/gate/1\",\"planVersion\":1,\"planSha256\":\"3f9a1c27b0d4e5f60718293a4b5c6d7e8f9012345678901234567890abcdef12\",\"nonce\":\"n-0001\",\"decision\":\"Reject\"}",
+          "style": "danger"
+        }
+      ]
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "mrkdwn",
+          "text": "AutoDev (AI) | Case AD-2026-004211 | AI-generated. | <https://autodev.ssi.test/cases/AD-2026-004211/plans/v1|View plan> | <https://autodev.ssi.test/cases/AD-2026-004211|Audit trail>",
+          "verbatim": true
+        }
+      ]
+    }
+  ]
+}

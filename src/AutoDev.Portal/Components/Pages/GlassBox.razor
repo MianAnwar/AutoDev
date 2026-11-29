@@ -1,0 +1,91 @@
+@page "/cases/{CaseId}/timeline"
+@rendermode InteractiveServer
+@inject ILedgerStore Ledger
+@inject CaseAccessGuard Access
+@inject IOptions<PortalOptions> Options
+
+@* The read-only Glass Box view of the audit ledger for auditors (spec Section 8.8): refs and hashes only, never human text. A
+   security-sensitive case's timeline is shown only to the users CaseAccess allows (review finding SEC-6). *@
+<PageTitle>Glass Box @CaseId</PageTitle>
+<h1>Glass Box: @CaseId</h1>
+
+@if (_denied)
+{
+    <p role="alert">You do not have access to this case.</p>
+}
+else
+{
+    <p>Every decision and side effect recorded for this case, in chain order. Human actors are shown by a short hash.</p>
+
+    <button type="button" @onclick="VerifyAsync">Verify the tenant chain</button>
+    @if (_verification is not null)
+    {
+        <p role="status">Chain @(_verification.Valid ? "verified" : "BROKEN"): @_verification.Count entries checked@(_verification.Reason is { } reason ? $", {reason}" : "").</p>
+    }
+
+    @if (_entries is null)
+    {
+        <p>Loading.</p>
+    }
+    else
+    {
+        <table>
+            <caption>@_entries.Count ledger entries</caption>
+            <thead>
+                <tr><th scope="col">Seq</th><th scope="col">Time (UTC)</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Object</th><th scope="col">Payload</th><th scope="col">Policy</th><th scope="col">Hash</th></tr>
+            </thead>
+            <tbody>
+                @foreach (LedgerEntry entry in _entries)
+                {
+                    <tr>
+                        <td>@entry.Seq</td>
+                        <td>@entry.Ts.ToString("u", CultureInfo.InvariantCulture)</td>
+                        <td>@ActorLabel(entry)</td>
+                        <td>@entry.Action</td>
+                        <td>@entry.ObjectRef</td>
+                        <td class="digest">@Short(entry.PayloadSha256)</td>
+                        <td>@entry.PolicyVersion</td>
+                        <td class="digest">@Short(entry.Hash)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private IReadOnlyList<LedgerEntry>? _entries;
+    private LedgerVerification? _verification;
+    private bool _denied;
+
+    [Parameter]
+    public string CaseId { get; set; } = "";
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _entries = null;
+        _denied = false;
+        if (!Identifiers.IsCaseId(CaseId))
+        {
+            _entries = [];
+            return;
+        }
+        System.Security.Claims.ClaimsPrincipal user = AuthenticationState is null ? new() : (await AuthenticationState).User;
+        _denied = !(await Access.CheckAsync(user, CaseId, "timeline")).Allowed;
+        _entries = _denied ? [] : await Ledger.ReadCaseAsync(Options.Value.Tenant, CaseId);
+    }
+
+    private async Task VerifyAsync()
+    {
+        if (!_denied) _verification = await Ledger.VerifyAsync(Options.Value.Tenant);
+    }
+
+    private static string ActorLabel(LedgerEntry entry) => entry.ActorType == ActorKind.Human
+        ? "human " + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(entry.ActorId)))[..12]
+        : $"{entry.ActorType.ToString().ToLowerInvariant()} {entry.ActorId}";
+
+    private static string? Short(string? hash) => hash is { Length: > 12 } ? hash[..12] : hash;
+}

@@ -1,0 +1,64 @@
+{
+  "type": "AdaptiveCard",
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Investigation in progress.",
+      "wrap": true,
+      "weight": "Bolder"
+    },
+    {
+      "type": "TextBlock",
+      "text": "Overnight shifts end before they start.",
+      "wrap": true
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        {
+          "title": "Kind",
+          "value": "bug"
+        },
+        {
+          "title": "Severity",
+          "value": "S2"
+        },
+        {
+          "title": "Component",
+          "value": "timekeeping-api"
+        },
+        {
+          "title": "Risk",
+          "value": "Medium"
+        },
+        {
+          "title": "Jira",
+          "value": "TK-2291"
+        },
+        {
+          "title": "Spend so far",
+          "value": "$1.25"
+        }
+      ]
+    },
+    {
+      "type": "ActionSet",
+      "actions": [
+        {
+          "type": "Action.OpenUrl",
+          "title": "Audit trail",
+          "url": "https://autodev.ssi.test/cases/AD-2026-004211"
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "AutoDev \\(AI\\) \\| Case AD-2026-004211 \\| AI-generated.",
+      "wrap": true,
+      "isSubtle": true,
+      "size": "Small"
+    }
+  ]
+}

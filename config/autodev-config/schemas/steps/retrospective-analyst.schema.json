@@ -1,0 +1,47 @@
+{
+  "$comment": "Output schema of step retrospective-analyst (spec Section 5.2). Closed objects; length and range rules are checked in code.",
+  "type": "object",
+  "properties": {
+    "outcome": {
+      "type": "string"
+    },
+    "signals": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "evalCandidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "suite": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "suite",
+          "label"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "proposedChanges": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "outcome",
+    "signals",
+    "evalCandidates",
+    "proposedChanges"
+  ],
+  "additionalProperties": false
+}

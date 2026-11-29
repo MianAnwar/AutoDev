@@ -1,0 +1,61 @@
+{
+  "$comment": "Output schema of step content-safety-screen (spec Section 5.2). Closed objects; length and range rules are checked in code.",
+  "type": "object",
+  "properties": {
+    "injection": {
+      "type": "boolean"
+    },
+    "socialEngineering": {
+      "type": "boolean"
+    },
+    "credentialRequest": {
+      "type": "boolean"
+    },
+    "phiCategories": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "riskDelta": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "quotes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "injection",
+              "social_engineering",
+              "credential_request"
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "type"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "injection",
+    "socialEngineering",
+    "credentialRequest",
+    "phiCategories",
+    "riskDelta",
+    "quotes"
+  ],
+  "additionalProperties": false
+}

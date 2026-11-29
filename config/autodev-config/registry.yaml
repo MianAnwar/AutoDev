@@ -1,0 +1,70 @@
+# autodev-config step and agent registry (spec Sections 5.1 to 5.3 and 8.10). CODEOWNERS: AI Platform and Security.
+# Effort, max_tokens, timeouts and dollar ceilings come from the frozen catalog (LlmStepCatalog, AgentCatalog); the
+# registry adds the versioned prompt, schema, cache TTL and the length and range limits that code enforces.
+version: "2026.11.24.1"
+charter: prompts/charter.md
+steps:
+  - id: content-safety-screen
+    version: "1.0.0"
+    prompt: prompts/steps/content-safety-screen.md
+    schema: schemas/steps/content-safety-screen.schema.json
+    limits: { "$.quotes": { maxItems: 20 }, "$.quotes[].text": { maxLength: 2000 } }
+  - id: intake-triage
+    version: "1.0.0"
+    prompt: prompts/steps/intake-triage.md
+    schema: schemas/steps/intake-triage.schema.json
+    limits: { "$.questions.questions": { maxItems: 3 }, "$.brief.confidence": { min: 0, max: 1 }, "$.brief.summary": { maxLength: 1000 }, "$.brief.component": { maxLength: 64 }, "$.brief.repo": { maxLength: 200 } }
+  - id: duplicate-judge
+    version: "1.0.0"
+    prompt: prompts/steps/duplicate-judge.md
+    schema: schemas/steps/duplicate-judge.schema.json
+    limits: { "$.candidates": { maxItems: 10 }, "$.confidence": { min: 0, max: 1 } }
+  - id: diagnosis-synthesizer
+    version: "1.0.0"
+    prompt: prompts/steps/diagnosis-synthesizer.md
+    schema: schemas/steps/diagnosis-synthesizer.schema.json
+    limits: { "$.evidence": { minItems: 1 }, "$.confidence": { min: 0, max: 1 } }
+  - id: solution-planner
+    version: "1.0.0"
+    prompt: prompts/steps/solution-planner.md
+    schema: schemas/steps/solution-planner.schema.json
+    limits: { "$.options": { minItems: 1, maxItems: 3 }, "$.options[].estimatedLines": { min: 0, max: 5000 } }
+  - id: plan-critic
+    version: "1.0.0"
+    prompt: prompts/steps/plan-critic.md
+    schema: schemas/steps/plan-critic.schema.json
+  - id: change-reviewer
+    version: "1.0.0"
+    prompt: prompts/steps/change-reviewer.md
+    schema: schemas/steps/change-reviewer.schema.json
+  - id: ci-triage
+    version: "1.0.0"
+    prompt: prompts/steps/ci-triage.md
+    schema: schemas/steps/ci-triage.schema.json
+    limits: { "$.confidence": { min: 0, max: 1 } }
+  - id: pr-narrator
+    version: "1.0.0"
+    prompt: prompts/steps/pr-narrator.md
+    schema: schemas/steps/pr-narrator.schema.json
+    limits: { "$.title": { maxLength: 120 }, "$.body": { maxLength: 6000 } }
+  - id: retrospective-analyst
+    version: "1.0.0"
+    prompt: prompts/steps/retrospective-analyst.md
+    schema: schemas/steps/retrospective-analyst.schema.json
+agents:
+  - id: investigator
+    version: "1.0.0"
+    prompt: prompts/agents/investigator.md
+    submitSchema: schemas/agents/submit_investigation.schema.json
+  - id: impact-analyst
+    version: "1.0.0"
+    prompt: prompts/agents/impact-analyst.md
+    submitSchema: schemas/agents/submit_impact.schema.json
+  - id: reproducer
+    version: "1.0.0"
+    prompt: prompts/agents/reproducer.md
+    submitSchema: schemas/agents/submit_repro.schema.json
+  - id: implementer
+    version: "1.0.0"
+    prompt: prompts/agents/implementer.md
+    submitSchema: schemas/agents/submit_change.schema.json

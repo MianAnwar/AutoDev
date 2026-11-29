@@ -1,0 +1,187 @@
+# autodev-github-writer: Activity worker for autodev.github-write: the only GitHub write path and the only holder of the Writer App key. Its only
+# route to GitHub is autodev-github-proxy (spec 3.1, 8.6); this policy allows no other egress.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: autodev-github-writer
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-github-writer
+    app.kubernetes.io/component: activities
+  annotations:
+    azure.workload.identity/client-id: set-by-overlay
+automountServiceAccountToken: false
+---
+# Plain-setting secrets only; every other secret is read from Key Vault by URI at run time. Synced to the autodev-github-writer-kv
+# Secret while a pod mounts the volume, and read into the environment with envFrom.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: autodev-github-writer
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-github-writer
+    app.kubernetes.io/component: activities
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: set-by-overlay
+    keyvaultName: set-by-overlay
+    tenantId: set-by-overlay
+    objects: |
+      array:
+        - |
+          objectName: temporal-api-key
+          objectType: secret
+        - |
+          objectName: temporal-payload-key-k1
+          objectType: secret
+  secretObjects:
+    - secretName: autodev-github-writer-kv
+      type: Opaque
+      data:
+        - key: AutoDev__Temporal__ApiKey
+          objectName: temporal-api-key
+        - key: AutoDev__Temporal__PayloadKeys__k1
+          objectName: temporal-payload-key-k1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autodev-github-writer
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-github-writer
+    app.kubernetes.io/component: activities
+spec:
+  # Replicas are owned by the autoscaler below.
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-github-writer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autodev-github-writer
+        app.kubernetes.io/component: activities
+        azure.workload.identity/use: "true"
+        autodev.io/temporal: "true"
+        autodev.io/data: "true"
+        autodev.io/keyvault: "true"
+    spec:
+      serviceAccountName: autodev-github-writer
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: autodev/workers
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: autodev-common
+            - configMapRef:
+                name: autodev-github-writer-config
+            - secretRef:
+                name: autodev-github-writer-kv
+          env:
+            - name: BUILD_ID
+              value: "set-by-overlay"
+            - name: AutoDev__Data__ConnectionString
+              value: "Host=$(AUTODEV_PG_HOST);Database=autodev;Username=autodev-github-writer;SSL Mode=VerifyFull"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: autodev-github-writer
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-github-writer
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-github-writer
+    app.kubernetes.io/component: activities
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-github-writer
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-github-proxy
+      ports:
+        - port: 8080
+          protocol: TCP
+---
+# Spec 10.1: KEDA temporal scaler on the activity backlog of autodev.github-write, target 5, 1 to 3 replicas.
+# The endpoint and API key come from the target container's environment; the overlay sets the namespace and build ID.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: autodev-github-writer
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-github-writer
+    app.kubernetes.io/component: activities
+spec:
+  scaleTargetRef:
+    name: autodev-github-writer
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  triggers:
+    - type: temporal
+      metadata:
+        endpointFromEnv: AutoDev__Temporal__Host
+        apiKeyFromEnv: AutoDev__Temporal__ApiKey
+        namespace: set-by-overlay
+        taskQueue: autodev.github-write
+        queueTypes: activity
+        targetQueueSize: "5"
+        workerDeploymentName: autodev-github-writer
+        workerDeploymentBuildId: set-by-overlay

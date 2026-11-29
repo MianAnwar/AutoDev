@@ -1,0 +1,193 @@
+# autodev-portal: Case dossier, approvals with step-up MFA, parking lot, re-runs, kill switch and the Glass Box audit view (spec 3.1).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: autodev-portal
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-portal
+    app.kubernetes.io/component: operator
+  annotations:
+    azure.workload.identity/client-id: set-by-overlay
+automountServiceAccountToken: false
+---
+# Plain-setting secrets only; every other secret is read from Key Vault by URI at run time. Synced to the autodev-portal-kv
+# Secret while a pod mounts the volume, and read into the environment with envFrom.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: autodev-portal
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-portal
+    app.kubernetes.io/component: operator
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: set-by-overlay
+    keyvaultName: set-by-overlay
+    tenantId: set-by-overlay
+    objects: |
+      array:
+        - |
+          objectName: temporal-api-key
+          objectType: secret
+        - |
+          objectName: temporal-payload-key-k1
+          objectType: secret
+        - |
+          objectName: portal-oidc-client-secret
+          objectType: secret
+        - |
+          objectName: portal-actor-hash-key
+          objectType: secret
+  secretObjects:
+    - secretName: autodev-portal-kv
+      type: Opaque
+      data:
+        - key: AutoDev__Temporal__ApiKey
+          objectName: temporal-api-key
+        - key: AutoDev__Temporal__PayloadKeys__k1
+          objectName: temporal-payload-key-k1
+        - key: AutoDev__Portal__Oidc__ClientSecret
+          objectName: portal-oidc-client-secret
+        - key: AutoDev__Portal__ActorHashKey
+          objectName: portal-actor-hash-key
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autodev-portal
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-portal
+    app.kubernetes.io/component: operator
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-portal
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autodev-portal
+        app.kubernetes.io/component: operator
+        azure.workload.identity/use: "true"
+        autodev.io/temporal: "true"
+        autodev.io/data: "true"
+        autodev.io/keyvault: "true"
+    spec:
+      serviceAccountName: autodev-portal
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: autodev/portal
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: autodev-common
+            - configMapRef:
+                name: autodev-portal-config
+            - secretRef:
+                name: autodev-portal-kv
+          env:
+            - name: BUILD_ID
+              value: "set-by-overlay"
+            - name: AutoDev__Data__ConnectionString
+              value: "Host=$(AUTODEV_PG_HOST);Database=autodev;Username=autodev-portal;SSL Mode=VerifyFull"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: autodev-portal
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: autodev-portal
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-portal
+    app.kubernetes.io/component: operator
+spec:
+  selector:
+    app.kubernetes.io/name: autodev-portal
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-portal
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-portal
+    app.kubernetes.io/component: operator
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-portal
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: app-routing-system
+      ports:
+        - port: 8080
+          protocol: TCP
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-approval-signer
+      ports:
+        - port: 8080
+          protocol: TCP

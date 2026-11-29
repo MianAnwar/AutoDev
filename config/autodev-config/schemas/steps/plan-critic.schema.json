@@ -1,0 +1,72 @@
+{
+  "$comment": "Output schema of step plan-critic (spec Section 5.2). Closed objects; length and range rules are checked in code.",
+  "type": "object",
+  "properties": {
+    "blocking": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "scope",
+              "tests",
+              "contract",
+              "risk",
+              "standards",
+              "feedback"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "advisory": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "scopeCheck": {
+      "type": "string"
+    },
+    "feedbackAddressed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "comment": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "addressed",
+              "not_addressed"
+            ]
+          }
+        },
+        "required": [
+          "comment",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "blocking",
+    "advisory",
+    "scopeCheck",
+    "feedbackAddressed"
+  ],
+  "additionalProperties": false
+}

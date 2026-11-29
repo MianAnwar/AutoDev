@@ -1,0 +1,48 @@
+{
+  "$comment": "Output schema of step diagnosis-synthesizer (spec Section 5.2). Closed objects; length and range rules are checked in code.",
+  "type": "object",
+  "properties": {
+    "rootCause": {
+      "type": "string"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "confidence": {
+      "type": "number"
+    },
+    "alternatives": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hypothesis": {
+            "type": "string"
+          },
+          "rejectedBecause": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "hypothesis",
+          "rejectedBecause"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "blastRadius": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "rootCause",
+    "evidence",
+    "confidence",
+    "alternatives",
+    "blastRadius"
+  ],
+  "additionalProperties": false
+}

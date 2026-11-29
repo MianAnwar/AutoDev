@@ -1,0 +1,95 @@
+{
+  "$comment": "Input schema of the terminal tool submit_impact (spec Section 5.3). Strict tool schema; limits checked in code.",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "completed",
+        "incomplete",
+        "injection_suspected"
+      ]
+    },
+    "touchpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "change": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "change"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "contract": {
+      "type": "object",
+      "properties": {
+        "openApi": {
+          "type": "string",
+          "enum": [
+            "none",
+            "additive",
+            "breaking"
+          ]
+        },
+        "breaking": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "openApi",
+        "breaking"
+      ],
+      "additionalProperties": false
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "migration": {
+          "type": "boolean"
+        },
+        "index": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "migration",
+        "index"
+      ],
+      "additionalProperties": false
+    },
+    "consumers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "handoffNotes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "touchpoints",
+    "contract",
+    "data",
+    "consumers",
+    "risks",
+    "handoffNotes"
+  ],
+  "additionalProperties": false
+}

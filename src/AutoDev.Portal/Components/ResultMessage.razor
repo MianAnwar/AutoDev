@@ -1,0 +1,10 @@
+@* Shows the outcome code of the last action (post/redirect/get). Codes are fixed strings; they are encoded like any text. *@
+@if (!string.IsNullOrEmpty(Code))
+{
+    <p class="result" role="status">Result: @Code</p>
+}
+
+@code {
+    [Parameter]
+    public string? Code { get; set; }
+}

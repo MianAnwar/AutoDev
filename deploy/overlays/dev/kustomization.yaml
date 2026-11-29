@@ -1,0 +1,126 @@
+# The dev environment of tenant ssi-core: one Temporal namespace, one Key Vault and one set of workload identities.
+# Another tenant (for example ssi-secondary) gets its own overlay and cluster (spec 3.4 D9: one Claude organization per
+# legal entity). Release: set newTag on every image and buildId in environment.yaml to the same CI build ID.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+  - environment.yaml
+  - public-endpoints.yaml
+
+components:
+  - ../../components/environment
+
+images:
+  - name: autodev/ingress
+    newName: crautodevdev.azurecr.io/autodev/ingress
+    newTag: "1.0.0-dev"
+  - name: autodev/dispatcher
+    newName: crautodevdev.azurecr.io/autodev/dispatcher
+    newTag: "1.0.0-dev"
+  - name: autodev/approval-signer
+    newName: crautodevdev.azurecr.io/autodev/approval-signer
+    newTag: "1.0.0-dev"
+  - name: autodev/portal
+    newName: crautodevdev.azurecr.io/autodev/portal
+    newTag: "1.0.0-dev"
+  - name: autodev/governor
+    newName: crautodevdev.azurecr.io/autodev/governor
+    newTag: "1.0.0-dev"
+  - name: autodev/llm-gateway
+    newName: crautodevdev.azurecr.io/autodev/llm-gateway
+    newTag: "1.0.0-dev"
+  - name: autodev/replay-runner
+    newName: crautodevdev.azurecr.io/autodev/replay-runner
+    newTag: "1.0.0-dev"
+  - name: autodev/orchestrator
+    newName: crautodevdev.azurecr.io/autodev/orchestrator
+    newTag: "1.0.0-dev"
+  - name: autodev/phases
+    newName: crautodevdev.azurecr.io/autodev/phases
+    newTag: "1.0.0-dev"
+  - name: autodev/workers
+    newName: crautodevdev.azurecr.io/autodev/workers
+    newTag: "1.0.0-dev"
+  - name: autodev/github-proxy
+    newName: crautodevdev.azurecr.io/autodev/github-proxy
+    newTag: "1.0.0-dev"
+  - name: autodev/codec-server
+    newName: crautodevdev.azurecr.io/autodev/codec-server
+    newTag: "1.0.0-dev"
+  - name: autodev/config-bundle
+    newName: crautodevdev.azurecr.io/autodev/config-bundle
+    newTag: "1.0.0-dev"
+
+configMapGenerator:
+  - name: autodev-common
+    namespace: autodev
+    behavior: merge
+    envs: [config/common.env]
+  - name: autodev-ingress-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/ingress.env]
+  - name: autodev-dispatcher-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/dispatcher.env]
+  - name: autodev-approval-signer-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/approval-signer.env]
+  - name: autodev-portal-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/portal.env]
+  - name: autodev-governor-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/governor.env]
+  - name: autodev-llm-gateway-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/llm-gateway.env]
+  - name: autodev-replay-runner-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/replay-runner.env]
+  - name: autodev-integrations-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/integrations.env]
+  - name: autodev-github-writer-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/github-writer.env]
+  - name: autodev-finops-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/finops.env]
+  - name: sandbox-controller-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/sandbox-controller.env]
+  - name: verify-runner-config
+    namespace: autodev
+    behavior: merge
+    envs: [config/verify-runner.env]
+
+# Dev runs one replica of each scaled pool and does not hold nodes for the spec's production minimums.
+patches:
+  - target: {kind: ScaledObject}
+    patch: |-
+      - op: replace
+        path: /spec/minReplicaCount
+        value: 1
+  - target: {kind: HorizontalPodAutoscaler}
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+  - target: {kind: PodDisruptionBudget}
+    patch: |-
+      - op: replace
+        path: /spec/minAvailable
+        value: 0

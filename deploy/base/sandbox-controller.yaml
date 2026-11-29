@@ -1,0 +1,308 @@
+# sandbox-controller: Activity worker for autodev.sandbox: creates, leases and reaps single-use Kata pods in autodev-sandbox, builds repo bundles
+# (repo-fetcher runs in this process today; see WorkerRoles.Sandbox) and serves the internal attempt API
+# POST /internal/sandboxes/reacquire on 8443 (mTLS; agent runners only).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sandbox-controller
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-sandbox-controller
+    app.kubernetes.io/component: sandbox
+  annotations:
+    azure.workload.identity/client-id: set-by-overlay
+automountServiceAccountToken: true
+---
+# Plain-setting secrets only; every other secret is read from Key Vault by URI at run time. Synced to the sandbox-controller-kv
+# Secret while a pod mounts the volume, and read into the environment with envFrom.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: sandbox-controller
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-sandbox-controller
+    app.kubernetes.io/component: sandbox
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: set-by-overlay
+    keyvaultName: set-by-overlay
+    tenantId: set-by-overlay
+    objects: |
+      array:
+        - |
+          objectName: temporal-api-key
+          objectType: secret
+        - |
+          objectName: temporal-payload-key-k1
+          objectType: secret
+  secretObjects:
+    - secretName: sandbox-controller-kv
+      type: Opaque
+      data:
+        - key: AutoDev__Temporal__ApiKey
+          objectName: temporal-api-key
+        - key: AutoDev__Temporal__PayloadKeys__k1
+          objectName: temporal-payload-key-k1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox-controller
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-sandbox-controller
+    app.kubernetes.io/component: sandbox
+spec:
+  # Replicas are owned by the autoscaler below.
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-sandbox-controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autodev-sandbox-controller
+        app.kubernetes.io/component: sandbox
+        azure.workload.identity/use: "true"
+        autodev.io/temporal: "true"
+        autodev.io/data: "true"
+        autodev.io/keyvault: "true"
+    spec:
+      serviceAccountName: sandbox-controller
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      # The signed autodev-policy release (the PHI-fixture deny-list every bind carries, finding HYG-1), copied from the
+      # config-bundle image as in verify-runner (spec 4.7, 8.10).
+      # TODO(spec §8.10): build and sign the config-bundle image from the autodev-config and autodev-policy releases.
+      initContainers:
+        - name: config-bundle
+          image: autodev/config-bundle
+          command: ["/bin/cp", "-R", "/bundle/.", "/etc/autodev/config/"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          volumeMounts:
+            - name: config-bundle
+              mountPath: /etc/autodev/config
+      containers:
+        - name: app
+          image: autodev/workers
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: attempt-api
+              containerPort: 8443
+          envFrom:
+            - configMapRef:
+                name: autodev-common
+            - configMapRef:
+                name: sandbox-controller-config
+            - secretRef:
+                name: sandbox-controller-kv
+          env:
+            - name: BUILD_ID
+              value: "set-by-overlay"
+            - name: AutoDev__Data__ConnectionString
+              value: "Host=$(AUTODEV_PG_HOST);Database=autodev;Username=sandbox-controller;SSL Mode=VerifyFull"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+            - name: config-bundle
+              mountPath: /etc/autodev/config
+              readOnly: true
+            - name: tls
+              mountPath: /etc/autodev/tls
+              readOnly: true
+            - name: sandbox-settings
+              mountPath: /app/appsettings.Production.json
+              subPath: appsettings.Production.json
+              readOnly: true
+            - name: sandbox-pod-template
+              mountPath: /etc/autodev/sandbox
+              readOnly: true
+            - name: bundle-cache
+              mountPath: /var/cache/autodev/bundles
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: sandbox-controller
+        - name: config-bundle
+          emptyDir:
+            sizeLimit: 64Mi
+        # Short-lived workload certificate from cert-manager's CSI driver (tls.crt, tls.key, ca.crt). The same CA issues the
+        # sandbox pods' server certificates, so ca.crt is also the trust root for sandboxd.
+        - name: tls
+          csi:
+            driver: csi.cert-manager.io
+            readOnly: true
+            volumeAttributes:
+              csi.cert-manager.io/issuer-name: autodev-sandbox-ca
+              csi.cert-manager.io/issuer-kind: Issuer
+              csi.cert-manager.io/uri-sans: "spiffe://autodev/ns/${POD_NAMESPACE}/sa/${SERVICE_ACCOUNT_NAME}"
+              csi.cert-manager.io/key-usages: "server auth,client auth"
+              csi.cert-manager.io/duration: 24h
+              csi.cert-manager.io/fs-group: "1654"
+              csi.cert-manager.io/dns-names: sandbox-controller.autodev.svc,sandbox-controller.autodev.svc.cluster.local
+        - name: sandbox-settings
+          configMap:
+            name: autodev-sandbox-settings
+        # Created from deploy/sandbox/pod-template.yaml (see deploy/README.md); kustomize cannot load files outside this tree.
+        - name: sandbox-pod-template
+          configMap:
+            name: autodev-sandbox-pod-template
+        # TODO(spec §3.1): per-replica bundle cache; a shared, blob-backed cache would survive restarts and replicas.
+        - name: bundle-cache
+          emptyDir:
+            sizeLimit: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sandbox-controller
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-sandbox-controller
+    app.kubernetes.io/component: sandbox
+spec:
+  selector:
+    app.kubernetes.io/name: autodev-sandbox-controller
+  ports:
+    - name: attempt-api
+      port: 8443
+      targetPort: attempt-api
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sandbox-controller
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-sandbox-controller
+    app.kubernetes.io/component: sandbox
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-sandbox-controller
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-agent-runner-explore
+      ports:
+        - port: 8443
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-agent-runner-implement
+      ports:
+        - port: 8443
+          protocol: TCP
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: autodev-sandbox
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-sandbox
+      ports:
+        - port: 8443
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-github-proxy
+      ports:
+        - port: 8080
+          protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: sandbox-controller-egress
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-sandbox-controller
+    app.kubernetes.io/component: sandbox
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-sandbox-controller
+  egress:
+    - toEntities:
+        - kube-apiserver
+---
+# Spec 10.1: KEDA temporal scaler on the activity backlog of autodev.sandbox, target 4, 2 to 4 replicas.
+# The endpoint and API key come from the target container's environment; the overlay sets the namespace and build ID.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: sandbox-controller
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-sandbox-controller
+    app.kubernetes.io/component: sandbox
+spec:
+  scaleTargetRef:
+    name: sandbox-controller
+  minReplicaCount: 2
+  maxReplicaCount: 4
+  triggers:
+    - type: temporal
+      metadata:
+        endpointFromEnv: AutoDev__Temporal__Host
+        apiKeyFromEnv: AutoDev__Temporal__ApiKey
+        namespace: set-by-overlay
+        taskQueue: autodev.sandbox
+        queueTypes: activity
+        targetQueueSize: "4"
+        workerDeploymentName: sandbox-controller
+        workerDeploymentBuildId: set-by-overlay

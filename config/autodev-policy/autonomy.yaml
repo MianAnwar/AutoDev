@@ -1,0 +1,12 @@
+# Autonomy per repo and change class (spec Section 8.3). L3 applies only to pre-approved classes; a General change at
+# L3 runs as L2. Promotions and demotions are policy changes reviewed by the APO (and the RAI Board for L2 and L3).
+newRepoObserveDays: 14
+default: L1
+repos:
+  ssi/timekeeping-api:
+    default: L2
+    classes:
+      DocsOnly: L3
+      TestsOnly: L3
+  ssi/credentialing-service:
+    default: L1                 # consequential logic (credential verification): propose only at first

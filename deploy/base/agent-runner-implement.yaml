@@ -1,0 +1,257 @@
+# agent-runner-implement: Agent runner for autodev.agents.implement: the Implementer (spec 3.1, 5.3), with its writable sandbox.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agent-runner-implement
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-agent-runner-implement
+    app.kubernetes.io/component: agents
+  annotations:
+    azure.workload.identity/client-id: set-by-overlay
+automountServiceAccountToken: false
+---
+# Plain-setting secrets only; every other secret is read from Key Vault by URI at run time. Synced to the agent-runner-implement-kv
+# Secret while a pod mounts the volume, and read into the environment with envFrom.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: agent-runner-implement
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-agent-runner-implement
+    app.kubernetes.io/component: agents
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: set-by-overlay
+    keyvaultName: set-by-overlay
+    tenantId: set-by-overlay
+    objects: |
+      array:
+        - |
+          objectName: temporal-api-key
+          objectType: secret
+        - |
+          objectName: temporal-payload-key-k1
+          objectType: secret
+        - |
+          objectName: sandbox-run-token-key
+          objectType: secret
+  secretObjects:
+    - secretName: agent-runner-implement-kv
+      type: Opaque
+      data:
+        - key: AutoDev__Temporal__ApiKey
+          objectName: temporal-api-key
+        - key: AutoDev__Temporal__PayloadKeys__k1
+          objectName: temporal-payload-key-k1
+        - key: AutoDev__Agents__RunTokenKeyBase64
+          objectName: sandbox-run-token-key
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-runner-implement
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-agent-runner-implement
+    app.kubernetes.io/component: agents
+spec:
+  # Replicas are owned by the autoscaler below.
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-agent-runner-implement
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autodev-agent-runner-implement
+        app.kubernetes.io/component: agents
+        azure.workload.identity/use: "true"
+        autodev.io/temporal: "true"
+        autodev.io/data: "true"
+    spec:
+      serviceAccountName: agent-runner-implement
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      # The signed autodev-config and autodev-policy release, copied from its own image (spec 4.7, 8.10).
+      # TODO(spec §8.10): build and sign the config-bundle image from the autodev-config and autodev-policy releases.
+      initContainers:
+        - name: config-bundle
+          image: autodev/config-bundle
+          command: ["/bin/cp", "-R", "/bundle/.", "/etc/autodev/config/"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          volumeMounts:
+            - name: config-bundle
+              mountPath: /etc/autodev/config
+      containers:
+        - name: app
+          image: autodev/workers
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: autodev-common
+            - configMapRef:
+                name: agent-runner-implement-config
+            - secretRef:
+                name: agent-runner-implement-kv
+          env:
+            - name: BUILD_ID
+              value: "set-by-overlay"
+            # AutoDev.Agents' mTLS handler validates sandboxd and the attempt API against the system trust store, so the
+            # trust store is the public roots plus the workload CA. VERIFY(spec §3.2): .NET on Linux honours SSL_CERT_FILE
+            # for X509 chain building; replace this with a server CA setting in AutoDev:Agents when one exists.
+            - name: SSL_CERT_FILE
+              value: /etc/autodev/trust/ca-certificates.crt
+            - name: AutoDev__Data__ConnectionString
+              value: "Host=$(AUTODEV_PG_HOST);Database=autodev;Username=agent-runner-implement;SSL Mode=VerifyFull"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 1
+              memory: 1Gi
+            limits:
+              cpu: "4"
+              memory: 2Gi
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+            - name: config-bundle
+              mountPath: /etc/autodev/config
+              readOnly: true
+            - name: tls
+              mountPath: /etc/autodev/tls
+              readOnly: true
+            - name: trust-bundle
+              mountPath: /etc/autodev/trust
+              readOnly: true
+      volumes:
+        - name: trust-bundle
+          configMap:
+            name: autodev-trust-bundle
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: agent-runner-implement
+        - name: config-bundle
+          emptyDir:
+            sizeLimit: 64Mi
+        # Short-lived workload certificate from cert-manager's CSI driver (tls.crt, tls.key, ca.crt). The same CA issues the
+        # sandbox pods' server certificates, so ca.crt is also the trust root for sandboxd.
+        - name: tls
+          csi:
+            driver: csi.cert-manager.io
+            readOnly: true
+            volumeAttributes:
+              csi.cert-manager.io/issuer-name: autodev-sandbox-ca
+              csi.cert-manager.io/issuer-kind: Issuer
+              csi.cert-manager.io/uri-sans: "spiffe://autodev/ns/${POD_NAMESPACE}/sa/${SERVICE_ACCOUNT_NAME}"
+              csi.cert-manager.io/key-usages: "client auth"
+              csi.cert-manager.io/duration: 24h
+              csi.cert-manager.io/fs-group: "1654"
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agent-runner-implement
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-agent-runner-implement
+    app.kubernetes.io/component: agents
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-agent-runner-implement
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-llm-gateway
+      ports:
+        - port: 8080
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-sandbox-controller
+      ports:
+        - port: 8443
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: autodev-sandbox
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-sandbox
+      ports:
+        - port: 8443
+          protocol: TCP
+---
+# Spec 10.1: KEDA temporal scaler on the activity backlog of autodev.agents.implement, target 2, 2 to 12 replicas.
+# The endpoint and API key come from the target container's environment; the overlay sets the namespace and build ID.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: agent-runner-implement
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-agent-runner-implement
+    app.kubernetes.io/component: agents
+spec:
+  scaleTargetRef:
+    name: agent-runner-implement
+  minReplicaCount: 2
+  maxReplicaCount: 12
+  triggers:
+    - type: temporal
+      metadata:
+        endpointFromEnv: AutoDev__Temporal__Host
+        apiKeyFromEnv: AutoDev__Temporal__ApiKey
+        namespace: set-by-overlay
+        taskQueue: autodev.agents.implement
+        queueTypes: activity
+        targetQueueSize: "2"
+        workerDeploymentName: agent-runner-implement
+        workerDeploymentBuildId: set-by-overlay

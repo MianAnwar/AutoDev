@@ -1,0 +1,164 @@
+# autodev-github-proxy: TLS-terminating forward proxy for all Writer egress, with the API allowlist of spec 3.1 and 8.6: denies merge,
+# ready-for-review, releases, dispatches, ref deletes and GraphQL mutations. Also repo-fetcher's route to GitHub.
+# TODO(spec §3.1): no project builds this image yet (YARP with a route allowlist); until it exists the Writer has no route to GitHub.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: autodev-github-proxy
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-github-proxy
+    app.kubernetes.io/component: gateway
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autodev-github-proxy
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-github-proxy
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-github-proxy
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autodev-github-proxy
+        app.kubernetes.io/component: gateway
+    spec:
+      serviceAccountName: autodev-github-proxy
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: autodev/github-proxy
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: autodev-common
+            - configMapRef:
+                name: autodev-github-proxy-config
+          env:
+            - name: BUILD_ID
+              value: "set-by-overlay"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: autodev-github-proxy
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-github-proxy
+    app.kubernetes.io/component: gateway
+spec:
+  selector:
+    app.kubernetes.io/name: autodev-github-proxy
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autodev-github-proxy
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-github-proxy
+    app.kubernetes.io/component: gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-github-proxy
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-github-writer
+      ports:
+        - port: 8080
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-sandbox-controller
+      ports:
+        - port: 8080
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: autodev-verify-runner
+      ports:
+        - port: 8080
+          protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodev-github-proxy-egress
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-github-proxy
+    app.kubernetes.io/component: gateway
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-github-proxy
+  egress:
+    - toFQDNs:
+        - matchName: api.github.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: github.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

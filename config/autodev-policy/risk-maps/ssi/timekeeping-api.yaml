@@ -1,0 +1,23 @@
+# Risk map for ssi/timekeeping-api (spec Section 8.4). The highest matching tier wins per path; protected paths
+# are Restricted. Tags: consequential (pay, matching, credentials, shift assignment, staffing ratios), phi, pii,
+# dal-write, auth.
+repo: ssi/timekeeping-api
+defaultTier: Medium
+ciExecutedPaths: ["tools/ci/**", "build/scripts/**"]   # generated at onboarding from workflow run: steps
+rules:
+  - paths: ["tests/**", "docs/**", "**/*.md"]
+    tier: Low
+  - paths: ["src/**"]
+    tier: Medium
+  - paths: ["src/Timekeeping.Api/Payroll/**", "src/Timekeeping.Api/ShiftAssignment/**", "src/Timekeeping.Api/StaffingRatios/**"]
+    tier: High
+    tags: [consequential]
+  - paths: ["src/Timekeeping.Api/Clinicians/**"]
+    tier: Medium
+    tags: [pii]
+  - paths: ["src/Timekeeping.Data/Repositories/**"]
+    tier: High
+    tags: [dal-write]
+  - paths: ["src/Timekeeping.Api/Auth/**", "src/Timekeeping.Api/Crypto/**"]
+    tier: Restricted
+    tags: [auth]

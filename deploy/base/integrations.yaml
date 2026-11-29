@@ -1,0 +1,232 @@
+# autodev-integrations: Activity worker for autodev.integrations: chat, Jira, IngestHumanText redaction, outbound DLP, policy, artifacts, ledger,
+# control, repo leases (spec 3.1). Holds the Slack, Teams and Jira credentials only.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: autodev-integrations
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-integrations
+    app.kubernetes.io/component: activities
+  annotations:
+    azure.workload.identity/client-id: set-by-overlay
+automountServiceAccountToken: false
+---
+# Plain-setting secrets only; every other secret is read from Key Vault by URI at run time. Synced to the autodev-integrations-kv
+# Secret while a pod mounts the volume, and read into the environment with envFrom.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: autodev-integrations
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-integrations
+    app.kubernetes.io/component: activities
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: set-by-overlay
+    keyvaultName: set-by-overlay
+    tenantId: set-by-overlay
+    objects: |
+      array:
+        - |
+          objectName: temporal-api-key
+          objectType: secret
+        - |
+          objectName: temporal-payload-key-k1
+          objectType: secret
+  secretObjects:
+    - secretName: autodev-integrations-kv
+      type: Opaque
+      data:
+        - key: AutoDev__Temporal__ApiKey
+          objectName: temporal-api-key
+        - key: AutoDev__Temporal__PayloadKeys__k1
+          objectName: temporal-payload-key-k1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autodev-integrations
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-integrations
+    app.kubernetes.io/component: activities
+spec:
+  # Replicas are owned by the autoscaler below.
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-integrations
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autodev-integrations
+        app.kubernetes.io/component: activities
+        azure.workload.identity/use: "true"
+        autodev.io/temporal: "true"
+        autodev.io/data: "true"
+        autodev.io/keyvault: "true"
+    spec:
+      serviceAccountName: autodev-integrations
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      # The signed autodev-config and autodev-policy release, copied from its own image (spec 4.7, 8.10).
+      # TODO(spec §8.10): build and sign the config-bundle image from the autodev-config and autodev-policy releases.
+      initContainers:
+        - name: config-bundle
+          image: autodev/config-bundle
+          command: ["/bin/cp", "-R", "/bundle/.", "/etc/autodev/config/"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          volumeMounts:
+            - name: config-bundle
+              mountPath: /etc/autodev/config
+      containers:
+        - name: app
+          image: autodev/workers
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: autodev-common
+            - configMapRef:
+                name: autodev-integrations-config
+            - secretRef:
+                name: autodev-integrations-kv
+          env:
+            - name: BUILD_ID
+              value: "set-by-overlay"
+            - name: AutoDev__Data__ConnectionString
+              value: "Host=$(AUTODEV_PG_HOST);Database=autodev;Username=autodev-integrations;SSL Mode=VerifyFull"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+            - name: config-bundle
+              mountPath: /etc/autodev/config
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: autodev-integrations
+        - name: config-bundle
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodev-integrations-egress
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-integrations
+    app.kubernetes.io/component: activities
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-integrations
+  egress:
+    - toFQDNs:
+        - matchName: slack.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: smba.trafficmanager.net
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toFQDNs:
+        - matchPattern: "*.atlassian.net"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: graph.microsoft.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: api.github.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# Spec 10.1: KEDA temporal scaler on the activity backlog of autodev.integrations, target 20, 2 to 6 replicas.
+# The endpoint and API key come from the target container's environment; the overlay sets the namespace and build ID.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: autodev-integrations
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-integrations
+    app.kubernetes.io/component: activities
+spec:
+  scaleTargetRef:
+    name: autodev-integrations
+  minReplicaCount: 2
+  maxReplicaCount: 6
+  triggers:
+    - type: temporal
+      metadata:
+        endpointFromEnv: AutoDev__Temporal__Host
+        apiKeyFromEnv: AutoDev__Temporal__ApiKey
+        namespace: set-by-overlay
+        taskQueue: autodev.integrations
+        queueTypes: activity
+        targetQueueSize: "20"
+        workerDeploymentName: autodev-integrations
+        workerDeploymentBuildId: set-by-overlay

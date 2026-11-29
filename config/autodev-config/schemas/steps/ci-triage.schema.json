@@ -1,0 +1,30 @@
+{
+  "$comment": "Output schema of step ci-triage (spec Section 5.2). Closed objects; length and range rules are checked in code.",
+  "type": "object",
+  "properties": {
+    "class": {
+      "type": "string",
+      "enum": [
+        "flaky",
+        "infrastructure",
+        "caused_by_change",
+        "pre_existing"
+      ]
+    },
+    "failingTests": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "confidence": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "class",
+    "failingTests",
+    "confidence"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutoDev.Edge.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AutoDev.Contracts\AutoDev.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Observability\AutoDev.Observability.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Data\AutoDev.Data.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Edge.Security\AutoDev.Edge.Security.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.ApprovalSigner\AutoDev.ApprovalSigner.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Ingress\AutoDev.Ingress.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Dispatcher\AutoDev.Dispatcher.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Governor\AutoDev.Governor.csproj" />
+    <ProjectReference Include="..\..\src\AutoDev.Portal\AutoDev.Portal.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

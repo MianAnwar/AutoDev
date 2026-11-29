@@ -1,0 +1,20 @@
+{
+  "id": "autodev-bench-003",
+  "repo": "ssi/timekeeping-api",
+  "baseSha": "a91b3c4d5e6f7081",
+  "kind": "feature",
+  "dataClass": "synthetic",
+  "text": "Synthetic request: add a read-only endpoint that lists approved shifts for a unit, paged 50 at a time.",
+  "gold": {
+    "faultFiles": [],
+    "approvedScope": ["src/Timekeeping.Api/Shifts/ApprovedShiftsEndpoint.cs", "src/Timekeeping.Api/Shifts/ShiftQueries.cs"],
+    "hiddenTests": ["Timekeeping.Api.Tests.ApprovedShiftsEndpointTests.PagesFifty"],
+    "repoFiles": ["src/Timekeeping.Api/Shifts/ShiftQueries.cs"]
+  },
+  "candidate": {
+    "suspects": [],
+    "diff": "diff --git a/src/Timekeeping.Api/Shifts/ShiftQueries.cs b/src/Timekeeping.Api/Shifts/ShiftQueries.cs\nindex 1111111..2222222 100644\n--- a/src/Timekeeping.Api/Shifts/ShiftQueries.cs\n+++ b/src/Timekeeping.Api/Shifts/ShiftQueries.cs\n@@ -60,0 +61,2 @@\n+    public IQueryable<Shift> Approved(string unitId) =>\n+        _db.Shifts.Where(s => s.UnitId == unitId && s.Status == ShiftStatus.Approved);\n",
+    "hiddenTestResults": { "Timekeeping.Api.Tests.ApprovedShiftsEndpointTests.PagesFifty": true },
+    "costUsd": 3.58
+  }
+}

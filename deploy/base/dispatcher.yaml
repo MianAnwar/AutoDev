@@ -1,0 +1,187 @@
+# autodev-dispatcher: Relays inbox rows to Temporal as refs only (update-with-start on case/{caseId}), signs RegisterMessage and webhook
+# envelopes, and resolves requesters (spec 3.1, 3.3 step 2).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: autodev-dispatcher
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-dispatcher
+    app.kubernetes.io/component: edge
+  annotations:
+    azure.workload.identity/client-id: set-by-overlay
+automountServiceAccountToken: false
+---
+# Plain-setting secrets only; every other secret is read from Key Vault by URI at run time. Synced to the autodev-dispatcher-kv
+# Secret while a pod mounts the volume, and read into the environment with envFrom.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: autodev-dispatcher
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-dispatcher
+    app.kubernetes.io/component: edge
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: set-by-overlay
+    keyvaultName: set-by-overlay
+    tenantId: set-by-overlay
+    objects: |
+      array:
+        - |
+          objectName: temporal-api-key
+          objectType: secret
+        - |
+          objectName: temporal-payload-key-k1
+          objectType: secret
+        - |
+          objectName: slack-signing-secret
+          objectType: secret
+        - |
+          objectName: slack-bot-token
+          objectType: secret
+  secretObjects:
+    - secretName: autodev-dispatcher-kv
+      type: Opaque
+      data:
+        - key: AutoDev__Temporal__ApiKey
+          objectName: temporal-api-key
+        - key: AutoDev__Temporal__PayloadKeys__k1
+          objectName: temporal-payload-key-k1
+        - key: AutoDev__Slack__SigningSecret
+          objectName: slack-signing-secret
+        - key: AutoDev__Slack__BotToken
+          objectName: slack-bot-token
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autodev-dispatcher
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-dispatcher
+    app.kubernetes.io/component: edge
+spec:
+  # Replicas are owned by the autoscaler below.
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-dispatcher
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autodev-dispatcher
+        app.kubernetes.io/component: edge
+        azure.workload.identity/use: "true"
+        autodev.io/temporal: "true"
+        autodev.io/data: "true"
+        autodev.io/keyvault: "true"
+    spec:
+      serviceAccountName: autodev-dispatcher
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: autodev/dispatcher
+          envFrom:
+            - configMapRef:
+                name: autodev-common
+            - configMapRef:
+                name: autodev-dispatcher-config
+            - secretRef:
+                name: autodev-dispatcher-kv
+          env:
+            - name: BUILD_ID
+              value: "set-by-overlay"
+            - name: AutoDev__Data__ConnectionString
+              value: "Host=$(AUTODEV_PG_HOST);Database=autodev;Username=autodev-dispatcher;SSL Mode=VerifyFull"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          # TODO(spec §7.6): the dispatcher is a generic host with no health endpoint; add one for probes.
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: autodev-dispatcher
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: autodev-dispatcher-egress
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-dispatcher
+    app.kubernetes.io/component: edge
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: autodev-dispatcher
+  egress:
+    - toFQDNs:
+        - matchName: slack.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: graph.microsoft.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# Spec 10.1: HPA on inbox lag (custom metric), 2 to 6 replicas.
+# TODO(spec §10.1): add the inbox lag (custom metric) signal once a custom-metrics adapter exposes it; CPU is the only signal wired.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: autodev-dispatcher
+  namespace: autodev
+  labels:
+    app.kubernetes.io/name: autodev-dispatcher
+    app.kubernetes.io/component: edge
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: autodev-dispatcher
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

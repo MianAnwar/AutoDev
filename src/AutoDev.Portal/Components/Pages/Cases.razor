@@ -1,0 +1,73 @@
+@page "/"
+@page "/cases"
+@rendermode InteractiveServer
+@inject ICaseReadModel CaseReadModel
+@inject IOptions<PortalOptions> Options
+
+@* Case list from the read model (spec Section 3.1). Security-sensitive cases are listed only for the users CaseAccess allows
+   (review finding SEC-6); the rest of the per-case ACL is a TODO there. *@
+<PageTitle>Cases</PageTitle>
+<h1>Cases</h1>
+
+<label for="state">State</label>
+<select id="state" @bind="State" @bind:after="LoadAsync">
+    <option value="">All states</option>
+    @foreach (string name in Enum.GetNames<CaseStateName>())
+    {
+        <option value="@name">@name</option>
+    }
+</select>
+
+@if (_cases is null)
+{
+    <p>Loading.</p>
+}
+else if (_cases.Count == 0)
+{
+    <p>No cases.</p>
+}
+else
+{
+    <table>
+        <caption>Most recently updated first</caption>
+        <thead>
+            <tr><th scope="col">Case</th><th scope="col">State</th><th scope="col">Kind</th><th scope="col">Tier</th><th scope="col">Park reason</th><th scope="col">Spend (USD)</th><th scope="col">Open gate</th></tr>
+        </thead>
+        <tbody>
+            @foreach (CaseStatus item in _cases)
+            {
+                <tr>
+                    <td><a href="@($"cases/{item.CaseId}")">@item.CaseId</a></td>
+                    <td>@item.State</td>
+                    <td>@item.Kind</td>
+                    <td>@item.Tier</td>
+                    <td>@item.ParkReason</td>
+                    <td>@item.SpentUsd.ToString("0.00", CultureInfo.InvariantCulture) of @item.CaseCapUsd.ToString("0.00", CultureInfo.InvariantCulture)</td>
+                    <td>
+                        @if (GateRoutes.TryPage(item.OpenGateId, out string? gateLink))
+                        {
+                            <a href="@gateLink">@item.OpenGateKind</a>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<CaseStatus>? _cases;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private string State { get; set; } = "";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        System.Security.Claims.ClaimsPrincipal user = AuthenticationState is null ? new() : (await AuthenticationState).User;
+        _cases = CaseAccess.Visible(user, await CaseReadModel.ListAsync(Options.Value.Tenant, string.IsNullOrEmpty(State) ? null : State, 200));
+    }
+}

@@ -1,0 +1,49 @@
+@page "/approvals"
+@inject ICaseReadModel CaseReadModel
+@inject IOptions<PortalOptions> Options
+
+@* Open gates (spec Section 4.6: "the portal offers every gate when chat is degraded"; High tier is portal-only). Security-sensitive
+   cases are listed only for the users CaseAccess allows (review finding SEC-6). *@
+<PageTitle>Approvals</PageTitle>
+<h1>Approvals</h1>
+
+@if (_open.Count == 0)
+{
+    <p>No open gates.</p>
+}
+else
+{
+    <table>
+        <caption>Cases waiting on a human decision</caption>
+        <thead><tr><th scope="col">Case</th><th scope="col">Gate</th><th scope="col">Tier</th><th scope="col">Waiting since (UTC)</th></tr></thead>
+        <tbody>
+            @foreach ((CaseStatus status, string gateLink) in _open)
+            {
+                <tr>
+                    <td><a href="@($"cases/{status.CaseId}")">@status.CaseId</a></td>
+                    <td><a href="@gateLink">@status.OpenGateKind</a></td>
+                    <td>@status.Tier</td>
+                    <td>@status.StateEnteredAt.ToString("u", CultureInfo.InvariantCulture)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<(CaseStatus Status, string Page)> _open = [];
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        System.Security.Claims.ClaimsPrincipal user = AuthenticationState is null ? new() : (await AuthenticationState).User;
+        IReadOnlyList<CaseStatus> recent = CaseAccess.Visible(user, await CaseReadModel.ListAsync(Options.Value.Tenant, null, 500));
+        _open = [];
+        foreach (CaseStatus status in recent)
+        {
+            if (GateRoutes.TryPage(status.OpenGateId, out string? link)) _open.Add((status, link));
+        }
+    }
+}
