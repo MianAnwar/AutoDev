@@ -48,6 +48,8 @@ public sealed class PolicyEnforcementPointTests
     [InlineData("eng/build.ps1")]
     [InlineData("tests/xunit.runner.json")]
     [InlineData(".autodev/guide.md")]
+    [InlineData("Directory.Build.rsp")]
+    [InlineData("tests/Timekeeping.Api.Tests/MSBuild.rsp")]
     public async Task WritesToProtectedPathsAreDenied(string path) =>
         Assert.Equal(DenyReasons.ProtectedPath, (await Check(ToolNames.TextEditor, new { command = "create", path, file_text = "x" }, Implementer())).Reason);
 

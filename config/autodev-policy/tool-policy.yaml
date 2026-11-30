@@ -12,6 +12,7 @@ protectedPaths:
   - "Directory.Packages.props"   # one exception: a PackageVersion for a dependency the approved plan lists
   - "*.props"
   - "*.targets"
+  - "*.rsp"
   - "NuGet.config"
   - "nuget.config"
   - "global.json"
