@@ -10,7 +10,7 @@
     <PackageVersion Include="Temporalio.Extensions.OpenTelemetry" Version="1.22.0" />
     <PackageVersion Include="Temporalio.Extensions.DiagnosticSource" Version="1.22.0" />
     <PackageVersion Include="TemporalCommunity.Extensions.Analyzers" Version="0.6.0" />
-    <PackageVersion Include="Anthropic" Version="13.12.0" />
+    <PackageVersion Include="Anthropic" Version="13.14.0" />
     <PackageVersion Include="OpenTelemetry" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
